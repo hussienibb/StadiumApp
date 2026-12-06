@@ -3,39 +3,133 @@ name: Build StadiumApp APK
 on:
   push:
     branches: [ "main" ]
+  pull_request:
   workflow_dispatch:
+    inputs:
+      abi:
+        description: "المعمارية"
+        type: choice
+        default: arm64-v8a
+        options: [ arm64-v8a, armeabi-v7a, x86_64, all ]
+      release:
+        description: "بناء Release موقّع (يتطلب أسرار التوقيع)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_VERSION: "8.11.1"
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-          cache: gradle
+          java-version: "17"
 
-      - name: Prepare Gradle & Build Debug APK (arm64-v8a)
+      - name: Python 3.11 (build-time for Chaquopy)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Gradle ${{ env.GRADLE_VERSION }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Prepare Gradle Wrapper
+        id: wrapper
         run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x gradlew
-            ./gradlew :app:assembleDebug -PabiOnly=arm64-v8a --stacktrace
-          else
-            gradle wrapper --no-daemon || true
-            if [ -f "./gradlew" ]; then
-              chmod +x gradlew
-              ./gradlew :app:assembleDebug -PabiOnly=arm64-v8a --stacktrace
-            else
-              gradle :app:assembleDebug -PabiOnly=arm64-v8a --stacktrace
-            fi
+          if [ ! -f gradlew ] || [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version "$GRADLE_VERSION" --distribution-type bin
+            echo "generated=true" >> "$GITHUB_OUTPUT"
           fi
+          chmod +x gradlew
+          ./gradlew --version
 
-      - name: Upload APK artifact
+      - name: Bundle offline player libs + verify sources
+        run: |
+          bash tools/fetch_vendor.sh
+          bash tools/verify.sh
+
+      - name: Resolve ABI flag
+        id: abi
+        env:
+          ABI_INPUT: ${{ github.event.inputs.abi }}
+        run: |
+          ABI="${ABI_INPUT:-arm64-v8a}"
+          if [ "$ABI" = "all" ]; then echo "flag=" >> "$GITHUB_OUTPUT"; else echo "flag=-PabiOnly=$ABI" >> "$GITHUB_OUTPUT"; fi
+          echo "name=$ABI" >> "$GITHUB_OUTPUT"
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug ${{ steps.abi.outputs.flag }} --stacktrace --no-daemon
+
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: StadiumApp-arm64-v8a-debug
-          path: app/build/outputs/apk/**/debug/*.apk
+          name: StadiumApp-${{ steps.abi.outputs.name }}-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Build signed release APK
+        if: ${{ github.event.inputs.release == 'true' }}
+        env:
+          KS_B64: ${{ secrets.STADIUM_KEYSTORE_B64 }}
+          STIUM_STORE_PASS: ${{ secrets.STADIUM_STORE_PASS }}
+          STADIUM_KEY_ALIAS: ${{ secrets.STADIUM_KEY_ALIAS }}
+          STADIUM_KEY_PASS: ${{ secrets.STADIUM_KEY_PASS }}
+        run: |
+          test -n "$KS_B64" || { echo "::error::STADIUM_KEYSTORE_B64 غير مضبوط"; exit 1; }
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/stadium.jks"
+          ./gradlew :app:assembleRelease ${{ steps.abi.outputs.flag }} --stacktrace --no-daemon \
+            -PSTADIUM_KEYSTORE="$RUNNER_TEMP/stadium.jks" \
+            -PSTADIUM_STORE_PASS="$STADIUM_STORE_PASS" \
+            -PSTADIUM_KEY_ALIAS="$STADIUM_KEY_ALIAS" \
+            -PSTADIUM_KEY_PASS="$STADIUM_KEY_PASS"
+          rm -f "$RUNNER_TEMP/stadium.jks"
+
+      - name: Upload release APK
+        if: ${{ github.event.inputs.release == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: StadiumApp-${{ steps.abi.outputs.name }}-release
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload generated Gradle Wrapper
+        if: ${{ steps.wrapper.outputs.generated == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-wrapper
+          path: |
+            gradlew
+            gradlew.bat
+            gradle/wrapper/
+          retention-days: 7
+
+      - name: Upload build reports on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: |
+            **/build/reports/**
+            build/reports/**
+          if-no-files-found: ignore
+          retention-days: 7

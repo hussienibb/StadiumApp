@@ -1,9 +1,10 @@
-build/
-**/build/
 .gradle/
+build/
+app/build/
 local.properties
+*.jks
+*.keystore
+.idea/
+*.iml
 __pycache__/
-**/__pycache__/
-*.pyc
 tools/.backup/
-.DS_Store

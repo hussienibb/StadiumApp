@@ -25,6 +25,8 @@ permissions:
 
 env:
   GRADLE_VERSION: "8.11.1"
+  ANDROID_HOME: "/usr/local/lib/android/sdk"
+  ANDROID_SDK_ROOT: "/usr/local/lib/android/sdk"
 
 jobs:
   build:
@@ -45,8 +47,13 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK & Licenses
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          echo "Using sdkmanager: $SDKMANAGER"
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          fi
 
       - name: Gradle ${{ env.GRADLE_VERSION }}
         uses: gradle/actions/setup-gradle@v4
@@ -91,7 +98,7 @@ jobs:
         if: ${{ github.event.inputs.release == 'true' }}
         env:
           KS_B64: ${{ secrets.STADIUM_KEYSTORE_B64 }}
-          STIUM_STORE_PASS: ${{ secrets.STADIUM_STORE_PASS }}
+          STADIUM_STORE_PASS: ${{ secrets.STADIUM_STORE_PASS }}
           STADIUM_KEY_ALIAS: ${{ secrets.STADIUM_KEY_ALIAS }}
           STADIUM_KEY_PASS: ${{ secrets.STADIUM_KEY_PASS }}
         run: |

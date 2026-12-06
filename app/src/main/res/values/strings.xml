@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">STADIUM</string>
+    <string name="notif_channel">خدمة البث</string>
+    <string name="notif_text">خادم STADIUM يعمل في الخلفية</string>
+    <string name="boot_failed">تعذّر تشغيل الخادم المحلي</string>
+    <string name="retry">إعادة المحاولة</string>
+</resources>

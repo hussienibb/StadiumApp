@@ -1,0 +1,9 @@
+build/
+**/build/
+.gradle/
+local.properties
+__pycache__/
+**/__pycache__/
+*.pyc
+tools/.backup/
+.DS_Store

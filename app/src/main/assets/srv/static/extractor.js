@@ -1,0 +1,201 @@
+(() => {
+const E = id => document.getElementById(id);
+const X = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+if (!E("goBtn") || !E("pageUrl")) return;
+const KIND = {hls: "HLS", flv: "FLV", ts: "TS", mp4: "MP4", wss: "WSS"};
+const SRC = {html: "من الصفحة", iframe: "من إطار", "yt-dlp": "yt-dlp", streamlink: "streamlink"};
+const HK = "ex_hist";
+let ctl = null, tick = null, useTools = true, results = [];
+const hget = () => { try { return JSON.parse(localStorage.getItem(HK)) || []; } catch (e) { return []; } };
+const hput = u => { try { localStorage.setItem(HK, JSON.stringify([u, ...hget().filter(x => x !== u)].slice(0, 6))); } catch (e) {} };
+const hostOf = u => { try { return new URL(u).hostname; } catch (e) { return ""; } };
+const label = (r, i) => "سيرفر " + (i + 1) + (r.quality ? " - " + r.quality : "");
+const css = document.createElement("style");
+css.textContent = `
+#toast{z-index:400}
+.acts{flex-wrap:wrap}
+#exBtn{flex:1;min-width:158px;white-space:nowrap;background:linear-gradient(135deg,#2a0b12,#12060a);border:1px solid var(--r);box-shadow:0 0 18px #e11d2e30}
+#exm{position:fixed;inset:0;z-index:310;background:#000b;display:none;align-items:flex-end}
+#exm.on{display:flex}
+.exp{width:100%;max-width:600px;margin:0 auto;height:min(92vh,760px);display:flex;flex-direction:column;background:linear-gradient(#1a0910,#0a0408);border:1px solid var(--ln);border-radius:24px 24px 0 0;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.exh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
+.exh small{display:block;color:var(--mut);font-size:12px;margin-top:3px}
+.exin-row1{display:flex;gap:8px;margin-bottom:8px}
+.exin-row2{display:flex;gap:8px}
+#exUrl{flex:1;min-width:0;direction:ltr;text-align:left}
+#exm .chips{margin-top:10px;flex:none}
+#exBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-top:6px;padding-bottom:6px}
+.exc{background:var(--gl);border:1px solid var(--ln);border-radius:16px;padding:12px;margin-bottom:10px;backdrop-filter:blur(10px)}
+.exc.dead{opacity:.55}
+.exr{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.exb{font-weight:800;font-size:14px;margin-inline-end:auto}
+.exg{font-size:11px;padding:2px 9px;border-radius:99px;border:1px solid var(--ln);color:var(--mut)}
+.exg.q{background:linear-gradient(135deg,var(--r),var(--rd));border-color:transparent;color:#fff}
+.exg.ok{color:var(--ok);border-color:#2ee59d55}
+.exg.bad{color:#ffb3bb;border-color:#e11d2e66}
+.exu{direction:ltr;text-align:left;font-size:11px;color:var(--mut);margin:9px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.exa{display:flex;gap:8px;margin-top:10px}
+.exa .btn{padding:10px 14px}
+.exa .btn:first-child{flex:1}
+.exw,.exn{text-align:center;color:var(--mut);font-size:13px;line-height:1.8;padding:18px 8px}
+.exw{display:flex;flex-direction:column;align-items:center;gap:12px}
+.exn.err{color:#ffb3bb}
+.exn.l{text-align:start}
+.exl{font-size:12px;color:var(--mut);margin:2px 2px 10px}
+.exban{background:rgba(255,184,107,.1);border:1px solid #ffb86b66;color:#ffcf9a;border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.7;margin-bottom:10px}`;
+document.head.appendChild(css);
+const btn = document.createElement("button");
+btn.id = "exBtn"; btn.type = "button"; btn.className = "btn g"; btn.textContent = "🔍 استخراج من صفحة";
+E("goBtn").after(btn);
+const modal = document.createElement("div");
+modal.id = "exm";
+modal.innerHTML = `
+<div class="exp" role="dialog" aria-modal="true" aria-label="المستخرج الذكي">
+  <div class="exh">
+    <div><b>🔍 المستخرج الذكي</b><small>ضع رابط صفحة المباراة وسنبحث عن روابط البث داخلها</small></div>
+    <button class="ib sm" id="exX" aria-label="إغلاق">✕</button>
+  </div>
+  <div class="exin-row1">
+    <input id="exUrl" type="url" inputmode="url" placeholder="https://example.com/match-1" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <button class="ib" id="exPaste" aria-label="لصق" style="flex:none;">📋</button>
+  </div>
+  <div class="exin-row2">
+    <button class="btn" id="exGo" style="flex:1; background:linear-gradient(135deg,#e11d2e,#8a0c19);color:#fff;border:0;">🔍 فحص ذكي (شامل)</button>
+  </div>
+  <div class="chips" id="exChips"></div>
+  <div id="exBody"><div class="exn">الصق رابط الصفحة ثم اضغط «فحص».</div></div>
+</div>`;
+document.body.appendChild(modal);
+const show = h => { E("exBody").innerHTML = h; };
+const waitHtml = t => `<div class="exw"><div class="spin"></div><div id="exStep">${X(t)}</div><button class="btn g" id="exCancel" style="padding:8px 18px">إلغاء</button></div>`;
+function chips() {
+  E("exChips").innerHTML =
+    `<button id="exTools" class="${useTools ? "on" : ""}">${useTools ? "✓" : "✗"} yt-dlp / streamlink</button>` +
+    hget().map((u, i) => `<button data-h="${i}">${X(hostOf(u) || u.slice(0, 24))}</button>`).join("");
+}
+function stopScan() { if (ctl) ctl.abort(); ctl = null; clearInterval(tick); }
+function openM() { chips(); modal.classList.add("on"); setTimeout(() => E("exUrl").focus(), 120); }
+function closeM() { stopScan(); modal.classList.remove("on"); }
+function card(r, i) {
+  const v = r.verified === true ? '<span class="exg ok">✓ تم التحقق</span>'
+          : r.verified === false ? '<span class="exg bad">قد لا يعمل</span>' : "";
+  const w = r.kind === "wss" ? '<span class="exg bad">ينتهي خلال دقيقة</span>' : "";
+  const q = r.quality ? `<span class="exg q">${X(r.quality)}</span>` : "";
+  const pr = r.probe ? `<span class="exg ok">${X(r.probe.codec)}${r.probe.h ? " · " + r.probe.h + "p" : ""}</span>` : "";
+  return `<div class="exc${r.verified === false ? " dead" : ""}">
+    <div class="exr"><span class="exb">${X(label(r, i))}</span>${q}<span class="exg">${KIND[r.kind] || X(r.kind)}</span>${v}${pr}${w}</div>
+    <div class="exu">${X(r.url)}</div>
+    <div class="exr"><span class="exg">${X(SRC[r.source] || r.source)}${r.depth ? " · عمق " + r.depth : ""}</span><span class="exg">Referer: ${X(hostOf(r.ref))}</span></div>
+    <div class="exa">
+      <button class="btn" data-p="${i}">▶ تشغيل</button>
+      <button class="btn g" data-b="${i}">🌐 المتصفح</button>
+      <button class="btn g" data-c="${i}">نسخ</button>
+    </div>
+  </div>`;
+}
+const notesHtml = n => n && n.length ? `<div class="exn l">${n.map(x => "• " + X(x)).join("<br>")}</div>` : "";
+const endedHtml = w => w ? `<div class="exban">⚠ عنوان الصفحة يشير إلى انتهاء البث («${X(w)}»). إن لم تجد بثاً نشطاً فغالباً انتهت المباراة.</div>` : "";
+async function run() {
+  const url = E("exUrl").value.replace(/\s+/g, "");
+  if (!/^https?:\/\/\S+$/i.test(url)) return show(`<div class="exn err">أدخل رابطاً صحيحاً</div>`);
+  stopScan();
+  const my = new AbortController();
+  ctl = my;
+  hput(url); chips();
+  
+  let sec = 0;
+  const steps = [
+    "⚡ فحص سريع للصفحة...",
+    "🔍 تحليل السيرفرات المتاحة...",
+    "🕵️ فتح المتصفح الخفي (Playwright)...",
+    "🌐 تجاوز الحماية واعتراض الشبكة...",
+    "📥 استخراج وتنقية الروابط..."
+  ];
+  
+  show(waitHtml(steps[0]));
+  tick = setInterval(() => {
+    sec++;
+    const t = E("exStep");
+    if (t) {
+      let stepIdx = Math.floor(sec / 6);
+      if (stepIdx >= steps.length) stepIdx = steps.length - 1;
+      t.textContent = steps[stepIdx] + ` (${sec}ث)`;
+    }
+  }, 1000);
+
+  const to = setTimeout(() => my.abort(), 140000);
+  try {
+    const r = await fetch(`/api/extract/smart?url=${encodeURIComponent(url)}`, { signal: my.signal });
+    const d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || "خطأ " + r.status);
+    if (ctl !== my) return;
+    
+    results = d.results || [];
+    if (results.length) {
+      show(`<div class="exl">${results.length} رابط · ${d.took}ث</div>` + results.map(card).join(""));
+    } else {
+      show(`<div class="exn">لم نعثر على روابط. قد تكون المباراة منتهية أو الصفحة تحتاج لتفاعل بشري.</div><div class="exn"><button class="btn g" id="exRetry">إعادة المحاولة</button></div>`);
+    }
+  } catch (e) {
+    if (ctl !== my) return;
+    show(`<div class="exn err">${X(my.signal.aborted ? "انتهت المهلة" : e.message)}</div><div class="exn"><button class="btn g" id="exRetry">إعادة المحاولة</button></div>`);
+  } finally {
+    clearTimeout(to);
+    if (ctl === my) clearInterval(tick);
+  }
+}
+
+function playItem(r, i) {
+  // لقاح #80: التحقق من انتهاء صلاحية التوكن (خاصة روابط koora)
+  const age = (Date.now() / 1000) - (r.found_at || 0);
+  if (r.expires_in && age > r.expires_in) {
+    return toast("⚠️ انتهت صلاحية هذا الرابط (التوكن ينتهي بسرعة). أعد الفحص.", "error");
+  }
+  E("pageUrl").value = r.url;
+  E("uaIn").value = r.ua || "";
+  E("refIn").value = r.ref || "";
+  E("rt").style.display = "none";
+  curCh = {name: label(r, i), logo: "", group: "مستخرج", url: r.url};
+  closeM();
+  loadStream();
+}
+btn.onclick = openM;
+E("exX").onclick = closeM;
+modal.addEventListener("click", e => { if (e.target === modal) closeM(); });
+E("exGo").onclick = run;
+E("exUrl").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); run(); } });
+E("exPaste").onclick = async () => {
+  try { E("exUrl").value = (await navigator.clipboard.readText()).trim(); }
+  catch (e) { toast("تعذّر اللصق التلقائي", "error"); }
+};
+E("exChips").addEventListener("click", e => {
+  if (e.target.closest("#exTools")) { useTools = !useTools; return chips(); }
+  const h = e.target.closest("[data-h]");
+  if (h) { E("exUrl").value = hget()[+h.dataset.h] || ""; run(); }
+});
+E("exBody").addEventListener("click", e => {
+  const p = e.target.closest("[data-p]"), c = e.target.closest("[data-c]"), b = e.target.closest("[data-b]");
+  if (b) {
+    const r = results[+b.dataset.b];
+    const target = (r.ref && r.ref.startsWith("http")) ? r.ref : r.url;
+    // لقاح #91: فتح الرابط في تبويب جديد داخل المتصفح الحالي (بدل أمر am start الذي تحظره أندرويد)
+    window.open(target, '_blank');
+    toast("تم فتح الصفحة في تبويب جديد", "ok");
+    closeM();
+    return;
+  }
+  if (p) return playItem(results[+p.dataset.p], +p.dataset.p);
+  if (c) {
+    const r = results[+c.dataset.c];
+    return navigator.clipboard.writeText(r.url).then(() => toast("تم نسخ الرابط", "ok"), () => toast("تعذّر النسخ", "error"));
+  }
+  if (e.target.closest("#exCancel")) { stopScan(); show(`<div class="exn">أُلغي الفحص.</div>`); }
+  if (e.target.closest("#exRetry")) run();
+});
+})();
+
+// --- SURGICAL_GUARD_STATIC_EXTRACTOR ---
+window.__exSafeHttpUrl = function(u) {
+  const s = String(u || '').trim();
+  return /^https?:\/\//i.test(s) ? s : '';
+};

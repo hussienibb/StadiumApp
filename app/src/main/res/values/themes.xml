@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.Stadium" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/stadium_bg</item>
+        <item name="android:statusBarColor">@color/stadium_bg</item>
+        <item name="android:navigationBarColor">@color/stadium_bg</item>
+    </style>
+    <style name="Theme.Stadium.Player" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+    <color name="stadium_bg">#060307</color>
+    <color name="stadium_red">#E11D2E</color>
+</resources>

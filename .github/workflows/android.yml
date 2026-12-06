@@ -19,11 +19,20 @@ jobs:
           java-version: 17
           cache: gradle
 
-      - name: Grant execute permission for Gradle wrapper
-        run: chmod +x gradlew
-
-      - name: Build Debug APK (arm64-v8a)
-        run: ./gradlew :app:assembleDebug -PabiOnly=arm64-v8a --stacktrace
+      - name: Prepare Gradle & Build Debug APK (arm64-v8a)
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew :app:assembleDebug -PabiOnly=arm64-v8a --stacktrace
+          else
+            gradle wrapper --no-daemon || true
+            if [ -f "./gradlew" ]; then
+              chmod +x gradlew
+              ./gradlew :app:assembleDebug -PabiOnly=arm64-v8a --stacktrace
+            else
+              gradle :app:assembleDebug -PabiOnly=arm64-v8a --stacktrace
+            fi
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

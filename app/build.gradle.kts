@@ -31,6 +31,12 @@ android {
         }
     }
     buildTypes {
+        // STADIUM-DEBUG-SIGNING-274: توقيع ثابت لمنع اختلاف الحزم
+        debug {
+            if (providers.gradleProperty("STADIUM_KEYSTORE").isPresent) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

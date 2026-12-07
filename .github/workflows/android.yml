@@ -84,8 +84,30 @@ jobs:
           if [ "$ABI" = "all" ]; then echo "flag=" >> "$GITHUB_OUTPUT"; else echo "flag=-PabiOnly=$ABI" >> "$GITHUB_OUTPUT"; fi
           echo "name=$ABI" >> "$GITHUB_OUTPUT"
 
+      # STADIUM-KEYSTORE-274: استخراج keystore للتوقيع الثابت
+      - name: Prepare signing keystore
+        env:
+          KS_B64: ${{ secrets.STADIUM_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/stadium.jks"
+            echo "STADIUM_KS_PATH=$RUNNER_TEMP/stadium.jks" >> "$GITHUB_ENV"
+            echo "✅ keystore ready ($(wc -c < "$RUNNER_TEMP/stadium.jks") bytes)"
+          else
+            echo "::warning::STADIUM_KEYSTORE_B64 not set — debug APK will use ephemeral key (updates will fail)"
+          fi
+
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug ${{ steps.abi.outputs.flag }} --stacktrace --no-daemon
+        env:
+          STADIUM_STORE_PASS: ${{ secrets.STADIUM_STORE_PASS }}
+          STADIUM_KEY_ALIAS: ${{ secrets.STADIUM_KEY_ALIAS }}
+          STADIUM_KEY_PASS: ${{ secrets.STADIUM_KEY_PASS }}
+        run: |
+          ARGS=""
+          if [ -n "$STADIUM_KS_PATH" ]; then
+            ARGS="-PSTADIUM_KEYSTORE=$STADIUM_KS_PATH -PSTADIUM_STORE_PASS=$STADIUM_STORE_PASS -PSTADIUM_KEY_ALIAS=$STADIUM_KEY_ALIAS -PSTADIUM_KEY_PASS=$STADIUM_KEY_PASS"
+          fi
+          ./gradlew :app:assembleDebug ${{ steps.abi.outputs.flag }} $ARGS --stacktrace --no-daemon
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

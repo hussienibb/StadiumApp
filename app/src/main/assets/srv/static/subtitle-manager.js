@@ -98,7 +98,7 @@ const css = document.createElement("style");
 css.textContent = `
 #subov{position:absolute;left:4%;right:4%;bottom:14px;z-index:70;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;pointer-events:none;direction:rtl}
 #stage.pp-ui #subov{bottom:58px}
-#subov div{max-width:100%;padding:1px 8px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff;font-weight:700;line-height:1.45;text-shadow:0 1px 3px #000;white-space:pre-wrap;unicode-bidi:plaintext}
+#subov div{max-width:100%;padding:2px 10px;border-radius:6px;background:var(--st-sub-bg,rgba(0,0,0,.55));color:#fff;font-family:var(--st-sub-font,"Cairo","Noto Naskh Arabic",system-ui,sans-serif);font-weight:700;line-height:1.5;text-shadow:0 1px 3px #000;white-space:pre-wrap;unicode-bidi:plaintext}
 #subm{position:fixed;left:0;right:0;bottom:0;z-index:400;display:none;max-height:82vh;overflow:auto;padding:14px;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(#17080d,#0b0407);border-top:1px solid var(--ln,#2d1219);border-radius:20px 20px 0 0;color:#f7eeee;direction:rtl;font-size:14px}
 #subm.on{display:block}
 #subm .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
@@ -131,13 +131,67 @@ function paint(list) {
 }
 function tick() {
   const h = stage.clientHeight;
-  if (h && h !== lastH) { lastH = h; ov.style.fontSize = Math.max(11, Math.round(h * (SIZE_K[prefs.size] || 0.075))) + "px"; }
+  if (h && h !== lastH) {
+    lastH = h;
+    /* STADIUM-288: read CSS vars set by stadium-settings or fallback sync */
+    const rs = getComputedStyle(document.documentElement);
+    const scale = parseFloat(rs.getPropertyValue('--st-sub-scale')) || 1.0;
+    const baseK = SIZE_K[prefs.size] || 0.075;
+    ov.style.fontSize = Math.max(11, Math.round(h * baseK * scale)) + "px";
+    const font = rs.getPropertyValue('--st-sub-font').trim();
+    if (font) ov.style.fontFamily = font;
+  }
   const v = vid();
   if (mode !== "ext" || !cues.length || !v) return paint([]);
   const time = isNaN(v.currentTime) ? 0 : v.currentTime;
   paint(cueAt(cues, time - shift - (window.STADIUM_SUB_DELAY || 0)));
 }
 const startTimer = () => { if (!timer) timer = setInterval(tick, 150); };
+
+/* STADIUM-288: independent sync from localStorage.stadium_settings_v2 */
+(function syncSubtitleVars() {
+  try {
+    const raw = localStorage.getItem('stadium_settings_v2');
+    if (!raw) return;
+    const settings = JSON.parse(raw);
+    const subSize = Number(settings.subSize) || 100;
+    const subBg = settings.subBg !== false;
+    const root = document.documentElement;
+    root.style.setProperty('--st-sub-scale', (subSize / 100).toFixed(2));
+    root.style.setProperty('--st-sub-bg', subBg ? 'rgba(0,0,0,0.75)' : 'transparent');
+  } catch (e) {}
+  lastH = 0; /* force re-measure */
+})();
+window.addEventListener('stadium:settings-changed', () => {
+  try {
+    const raw = localStorage.getItem('stadium_settings_v2');
+    if (!raw) return;
+    const settings = JSON.parse(raw);
+    const subSize = Number(settings.subSize) || 100;
+    const subBg = settings.subBg !== false;
+    const root = document.documentElement;
+    root.style.setProperty('--st-sub-scale', (subSize / 100).toFixed(2));
+    root.style.setProperty('--st-sub-bg', subBg ? 'rgba(0,0,0,0.75)' : 'transparent');
+    lastH = 0;
+  } catch (e) {}
+});
+setInterval(() => {
+  try {
+    const raw = localStorage.getItem('stadium_settings_v2');
+    if (!raw) return;
+    const settings = JSON.parse(raw);
+    const subSize = Number(settings.subSize) || 100;
+    const subBg = settings.subBg !== false;
+    const root = document.documentElement;
+    const curScale = parseFloat(root.style.getPropertyValue('--st-sub-scale')) || 1.0;
+    const newScale = (subSize / 100);
+    if (Math.abs(curScale - newScale) > 0.001) {
+      root.style.setProperty('--st-sub-scale', newScale.toFixed(2));
+      root.style.setProperty('--st-sub-bg', subBg ? 'rgba(0,0,0,0.75)' : 'transparent');
+      lastH = 0;
+    }
+  } catch (e) {}
+}, 2000);
 const stopTimer = () => { if (timer) { clearInterval(timer); timer = 0; } };
 
 /* ============================================================

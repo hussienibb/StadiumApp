@@ -71,3 +71,13 @@ html[data-theme], html:not([data-theme]) {
     --r-glow: rgba(var(--accent-rgb, 225, 29, 46), 0.53);
     --r-shadow: rgba(var(--accent-rgb, 225, 29, 46), 0.25);
 }
+
+/* ═══ STADIUM-288: Unified subtitle variables ═══ */
+html {
+    --st-sub-scale: 1.0;
+    --st-sub-bg: rgba(0,0,0,0.75);
+    --st-sub-font: 'Cairo', 'Noto Naskh Arabic', 'Droid Arabic Naskh', 'Noto Sans Arabic', system-ui, sans-serif;
+    --st-sub-weight: 700;
+    --st-sub-shadow: 0 1px 3px rgba(0,0,0,0.9);
+}
+#subov { direction: rtl; }

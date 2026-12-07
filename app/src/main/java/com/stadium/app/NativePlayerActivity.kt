@@ -162,10 +162,13 @@ class NativePlayerActivity : AppCompatActivity() {
             "none" -> CaptionStyleCompat.EDGE_TYPE_NONE
             else -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
         }
+        // STADIUM-288: expanded font mapping
         val face = when (s.optString("font", "sans")) {
-            "serif" -> Typeface.SERIF; "mono" -> Typeface.MONOSPACE
-            "bold" -> Typeface.create("sans-serif-medium", Typeface.BOLD)
-            else -> Typeface.SANS_SERIF
+            "serif", "naskh" -> Typeface.create("serif", Typeface.NORMAL)
+            "mono" -> Typeface.MONOSPACE
+            "bold", "cairo" -> Typeface.create("sans-serif-medium", Typeface.BOLD)
+            "tajawal", "almarai" -> Typeface.create("sans-serif", Typeface.BOLD)
+            else -> Typeface.create("sans-serif", Typeface.NORMAL)
         }
         sv.setStyle(CaptionStyleCompat(fg, bg, Color.TRANSPARENT, edgeType, Color.parseColor(s.optString("edgeColor", "#000000")), face))
         sv.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, s.optInt("size", 20).coerceIn(10, 48).toFloat())

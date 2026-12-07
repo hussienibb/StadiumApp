@@ -104,7 +104,7 @@ css.textContent = `
 #subm .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 #subm button,#subm select,#subm input[type=text]{font:inherit;color:inherit}
 #subm .b{border:1px solid var(--ln,#2d1219);background:rgba(255,255,255,.07);border-radius:10px;padding:9px 12px;cursor:pointer}
-#subm .b.on{background:linear-gradient(135deg,#e11d2e,#8a0c19);border-color:transparent}
+#subm .b.on{background:linear-gradient(135deg,var(--r,#e11d2e),var(--rd,#8a0c19));border-color:transparent}
 #subm .r{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
 #subm .r>*{flex:none}
 #subm input[type=text],#subm select{flex:1;min-width:0;padding:10px;border-radius:10px;border:1px solid var(--ln,#2d1219);background:#12070b;outline:none}

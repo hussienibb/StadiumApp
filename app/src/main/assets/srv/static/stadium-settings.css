@@ -46,3 +46,28 @@ html[data-ui-size="S"] body{font-size:13px}html[data-ui-size="L"] body{font-size
 #sdm .src button{border:0;background:var(--gl);color:var(--tx);border-radius:8px;width:30px;height:30px}
 #sdm .val{min-width:44px;text-align:center;font-size:12px;color:var(--mut)}
 .sdm-native{margin-inline-start:6px}
+
+/* ═══ STADIUM-281: Sport theme (matches index.orig.html) ═══ */
+html[data-theme="sport"] {
+    --bg: #060307;
+    --card: #12070b;
+    --card2: #1c0b11;
+    --line: #2d1219;
+    --text: #f7eeee;
+    --muted: #a38a8e;
+    --warn: #d97706;
+    --bad: #f87171;
+}
+
+/* ═══ STADIUM-281: Bridge --r/--ln/--tx ← --accent/--line/--text ═══ */
+html[data-theme], html:not([data-theme]) {
+    --ln: var(--line, #2d1219);
+    --tx: var(--text, #f7eeee);
+    --mut: var(--muted, #a38a8e);
+    --r: var(--accent, #e11d2e);
+    --r2: var(--accent2, #ff4d5e);
+    --rd: var(--accent2, #8a0c19);
+    --gl: rgba(var(--accent-rgb, 225, 29, 46), 0.08);
+    --r-glow: rgba(var(--accent-rgb, 225, 29, 46), 0.53);
+    --r-shadow: rgba(var(--accent-rgb, 225, 29, 46), 0.25);
+}

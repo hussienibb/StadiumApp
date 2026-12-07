@@ -34,9 +34,9 @@ def build_upstream_headers(url, ref="", ua="", profile="ref", range_hdr=None):
         h["Referer"] = "{}://{}/".format(p.scheme, p.netloc)
     if "live--koora.com" in url:
         m = re.search(r"match=(\d+)", ref or "")
-        h["Origin"] = "https://912acsss8af382.sirtv.top"
+        h["Origin"] = "https://912acsss8af382.siiir.online"
         h["Referer"] = (
-            "https://912acsss8af382.sirtv.top/playerv5.php?match=" + m.group(1)
+            "https://912acsss8af382.siiir.online/playerv5.php?match=" + m.group(1)
             if m
             else "https://n2.sirftv.com/"
         )

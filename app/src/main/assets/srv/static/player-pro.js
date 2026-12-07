@@ -52,7 +52,7 @@ css.textContent = `
 #gs{position:absolute;inset:0;z-index:2;touch-action:none;display:none;-webkit-tap-highlight-color:transparent;pointer-events:auto}
 #stage.run:not(.load) #gs{display:block}
 #stage.pp-ui #gs{pointer-events:none}
-#lv{position:absolute;right:10px;bottom:10px;z-index:96;display:none;padding:4px 12px;border:0;border-radius:99px;background:rgba(225,29,46,.92);color:#fff;font-size:11px;font-weight:800}
+#lv{position:absolute;right:10px;bottom:10px;z-index:96;display:none;padding:4px 12px;border:0;border-radius:99px;background:rgba(var(--accent-rgb, 225, 29, 46), .92);color:#fff;font-size:11px;font-weight:800}
 #stage.pp-ui #lv{bottom:52px}
 #stage.behind #lv{display:block}
 .rip{position:absolute;top:0;bottom:0;width:38%;z-index:94;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;font-size:12px;font-weight:800;color:#fff;direction:ltr;background:radial-gradient(circle,rgba(255,255,255,.24),rgba(255,255,255,.07) 62%,transparent 72%);opacity:0;pointer-events:none}
@@ -64,7 +64,7 @@ css.textContent = `
 #stoast{position:absolute;left:50%;bottom:56px;transform:translateX(-50%);z-index:120;max-width:86%;padding:5px 14px;border-radius:99px;background:rgba(10,3,6,.82);border:1px solid var(--ln);font-size:12px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .2s}
 #stoast.on{opacity:1}
 #swipe-ov{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:101;background:rgba(0,0,0,.78);padding:12px 24px;border-radius:14px;color:#fff;text-align:center;display:none;pointer-events:none;backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.15);box-shadow:0 8px 32px rgba(0,0,0,.5);direction:ltr}
-#swipe-ov b{display:block;font-size:22px;font-weight:800;margin-bottom:2px;color:#ff4d5e}
+#swipe-ov b{display:block;font-size:22px;font-weight:800;margin-bottom:2px;color:var(--r2)}
 #swipe-ov span{font-size:12px;color:#aaa}`;
 document.head.appendChild(css);
 
@@ -406,7 +406,7 @@ window.play = function (url, type, my) {
       container: "#art", url, type, autoplay: true, muted: false, volume: .8, isLive: liveNow,
       setting: true, playbackRate: !liveNow, aspectRatio: false, fullscreen: false, fullscreenWeb: false, pip: true,
       lock: false, gesture: false, fastForward: false, autoOrientation: false, miniProgressBar: false,
-      theme: "#e11d2e", lang: "ar", i18n: {ar: I18N},
+      theme: "var(--r)", lang: "ar", i18n: {ar: I18N},
       moreVideoAttr: {playsInline: true, "webkit-playsinline": true},
       customType: { hls: (v, u, a) => startHls(v, u, a, p, my), ts: (v, u) => startMp(v, u, "mpegts", my), flv: (v, u) => startMp(v, u, "flv", my) }
     });

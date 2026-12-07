@@ -77,7 +77,7 @@ class NativePlayerActivity : AppCompatActivity() {
         player?.release()
         val net = settings.optJSONObject("net") ?: JSONObject()
         val timeout = net.optInt("timeoutSec", 15).coerceIn(5, 60) * 1000
-        val ua = intent.getStringExtra("ua").orEmpty().ifBlank { net.optString("ua", "").ifBlank { "VLC/3.0.20 LibVLC/3.0.20" } }
+        val ua = intent.getStringExtra("ua").orEmpty().ifBlank { net.optString("ua", "").ifBlank { "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36" } }
         val ref = intent.getStringExtra("ref").orEmpty()
         val headers = mutableMapOf<String, String>()
         if (ref.isNotBlank()) {
@@ -183,7 +183,8 @@ class NativePlayerActivity : AppCompatActivity() {
     }
 
     override fun onUserLeaveHint() {
-        if (Build.VERSION.SDK_INT >= 26 && player?.isPlaying == true && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))
+        val pipAuto = settings.optJSONObject("screen")?.optBoolean("pipAuto", false) ?: false
+        if (pipAuto && Build.VERSION.SDK_INT >= 26 && player?.isPlaying == true && packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))
             enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
     }
     override fun onWindowFocusChanged(f: Boolean) { super.onWindowFocusChanged(f); if (f) hideBars() }

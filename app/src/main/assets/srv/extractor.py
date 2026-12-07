@@ -357,6 +357,22 @@ def scan(page, ua):
                     queue.append((f, final, depth + 1))
     probe_all(sess, found, ua)
 
+    # STADIUM-285: If BFS found nothing useful, try Playwright fallback
+    has_usable = any(v.get("verified") is not False for v in found.values())
+    if not has_usable and playwright_available():
+        info("BFS found nothing — trying Playwright fallback")
+        try:
+            pw_results, pw_err = playwright_intercept(page, ua, wait=15)
+            if pw_results:
+                for r in pw_results:
+                    if r["url"] not in found:
+                        found[r["url"]] = r
+                info(f"Playwright added {len(pw_results)} streams")
+            if pw_err:
+                notes.append(f"Playwright: {pw_err}")
+        except Exception as e:
+            notes.append(f"Playwright failed: {type(e).__name__}: {str(e)[:100]}")
+
     print("===JSON_START===")
     print(json.dumps(list(found.values()), ensure_ascii=False, default=str))
     print("===JSON_END===")

@@ -23,6 +23,7 @@ from iptv_fix import fetch_with_fallback, handle_playlist, parse_m3u
 from koora_clean import clean_koora_manifest, describe_playlist, seg_kind
 from remux import register as register_remux
 from subtitle_auto import close_shared_session as close_subtitle_session, subtitle_auto_handler
+from stream_core import FallbackResolver  # STADIUM-284: DoH resolver
 from xtream import register as register_xtream
 
 _RESET = getattr(aiohttp, "ClientConnectionResetError", ConnectionResetError)
@@ -228,9 +229,9 @@ async def handle_hls(request):
             m = re.search(r"match=(\d+)", ref)
             if m:
                 match_id = m.group(1)
-        h["Origin"] = "https://912acsss8af382.sirtv.top"
+        h["Origin"] = "https://912acsss8af382.siiir.online"
         if match_id:
-            h["Referer"] = f"https://912acsss8af382.sirtv.top/playerv5.php?match={match_id}"
+            h["Referer"] = f"https://912acsss8af382.siiir.online/playerv5.php?match={match_id}"
         else:
             h["Referer"] = "https://n2.sirftv.com/"
 
@@ -262,6 +263,14 @@ async def handle_hls(request):
     async with resp:
         head = await resp.content.read(2048)
         text = ""
+        # STADIUM-282: Block HTML responses for media extensions
+        _u_lower = url.lower()
+        _is_media_ext = any(x in _u_lower for x in (".ts", ".m4s", ".mp4", ".flv"))
+        _is_playlist = head.lstrip(b"\xef\xbb\xbf\r\n ").startswith(b"#EXTM3U")
+        _ct = (resp.headers.get("Content-Type") or "").lower()
+        if _is_media_ext and not _is_playlist and ("html" in _ct or _ct.startswith("text/")):
+            diag_bus.log("hls_html_block", url=url, ct=_ct[:32], status=resp.status)
+            return web.Response(status=502, text="upstream returned HTML for media segment", headers=CORS)
         if head.lstrip(b"\xef\xbb\xbf \r\n").startswith(b"#EXTM3U"):
             body = head + await resp.content.read()
             text = body.decode("utf-8", "ignore")
@@ -374,7 +383,7 @@ async def handle_ws_proxy(request):
         return ws_server
 
     headers = {
-        "Origin": "https://912acsss8af382.sirtv.top",
+        "Origin": "https://912acsss8af382.siiir.online",
         "User-Agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36",
         "Accept-Encoding": "gzip, deflate, br",
         "Accept-Language": "ar-YE,ar;q=0.9,en-US;q=0.8,en;q=0.7",
@@ -413,22 +422,32 @@ async def handle_ws_proxy(request):
 
 async def on_start(app):
     jar = aiohttp.CookieJar(unsafe=True)
+    # STADIUM-284: DoH fallback resolver for blocked domains (siiir.online etc.)
+    resolver = FallbackResolver()
+    app["_doh_resolver"] = resolver
     app["s"] = aiohttp.ClientSession(
         timeout=aiohttp.ClientTimeout(total=None, connect=10, sock_read=30),
-        connector=aiohttp.TCPConnector(limit=10, ssl=False, force_close=True),
+        connector=aiohttp.TCPConnector(limit=10, ssl=False, force_close=True, resolver=resolver),
         cookie_jar=jar,
     )
     app["s_live"] = aiohttp.ClientSession(
         timeout=aiohttp.ClientTimeout(total=None, connect=10, sock_read=30),
-        connector=aiohttp.TCPConnector(limit=10, ssl=False, force_close=False),
+        connector=aiohttp.TCPConnector(limit=10, ssl=False, force_close=False, resolver=resolver),
         cookie_jar=jar,
     )
     global _RTSP_SEM
     _RTSP_SEM = asyncio.Semaphore(2)
-    log.info("الخادم يعمل على http://127.0.0.1:8000")
+    log.info("الخادم يعمل على http://127.0.0.1:8000 (DoH enabled)")
 
 
 async def on_stop(app):
+    # STADIUM-284: close DoH resolver
+    resolver = app.get("_doh_resolver")
+    if resolver is not None:
+        try:
+            await resolver.close()
+        except Exception:
+            pass
     for key in ("s", "s_live"):
         s = app.get(key)
         if s and not s.closed:
@@ -681,7 +700,7 @@ async def _handle_extract_deep(request):
 from collections import deque
 
 _LIVE_CAPTURE_LOCK = asyncio.Lock()
-_LIVE_CAPTURE_SEGS = deque(maxlen=10)
+_LIVE_CAPTURE_SEGS = deque(maxlen=40)
 _LIVE_CAPTURE_META = {
     "origin": "",
     "referer": "",
@@ -690,14 +709,17 @@ _LIVE_CAPTURE_META = {
     "updated_at": 0.0,
     "media_seq": 0,
 }
-_LIVE_SEGMENT_TTL = 45.0
+_LIVE_SEGMENT_TTL = 180.0
 
 
 def _stream_fingerprint(u: str) -> str:
+    """STADIUM-282: Stable fingerprint — host + first 2 path segments only.
+    Ignores unique segment IDs (e.g., /v1/segment/<uuid>) that change per segment."""
     try:
         p = up.urlparse(u)
         parts = [x for x in (p.path or "").split("/") if x]
-        prefix = "/".join(parts[:3]) if parts else ""
+        # Use only first 2 path parts, drop UUIDs/hashes
+        prefix = "/".join(parts[:2]) if parts else ""
         return f"{p.netloc.lower()}|{prefix}"
     except Exception:
         return u[:60]

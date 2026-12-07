@@ -85,10 +85,10 @@ function showManual(st, codecHint) {
     "transform:translateX(-50%)",
     "z-index:99999",
     "padding:12px 24px",
-    "background:linear-gradient(135deg,#e11d2e,#8a0c19)",
+    "background:linear-gradient(135deg,var(--r,#e11d2e),var(--rd,#8a0c19))",
     "color:#fff", "border:0", "border-radius:12px",
     "font-weight:800", "font-size:14px",
-    "box-shadow:0 4px 20px rgba(225,29,46,.5)",
+    "box-shadow:0 4px 20px var(--r-glow, rgba(225,29,46,.5))",
     "cursor:pointer"
   ].join(";");
 

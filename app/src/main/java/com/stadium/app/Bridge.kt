@@ -22,7 +22,10 @@ class Bridge(private val a: MainActivity) {
 
     @JavascriptInterface fun getSettings(): String = Prefs.raw(a)
 
-    @JavascriptInterface fun saveSettings(json: String) { Prefs.save(a, json) }
+    @JavascriptInterface fun saveSettings(json: String) {
+        try { org.json.JSONObject(json) } catch (_: Exception) { return }
+        Prefs.save(a, json)
+    }
 
     @JavascriptInterface fun keepScreenOn(on: Boolean) = a.runOnUiThread {
         if (on) a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

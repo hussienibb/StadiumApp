@@ -69,9 +69,21 @@ def _serve():
 
 
 def stop():
+    """STADIUM-286: Properly stop server + cleanup resources."""
     loop = _state.get("loop")
-    if loop:
-        loop.call_soon_threadsafe(loop.stop)
+    if loop and loop.is_running():
+        async def _shutdown():
+            # Give the runner a chance to cleanup
+            await asyncio.sleep(0.1)
+            loop.stop()
+        try:
+            asyncio.run_coroutine_threadsafe(_shutdown(), loop)
+        except Exception:
+            pass
+        try:
+            loop.call_soon_threadsafe(loop.stop)
+        except Exception:
+            pass
 
 
 def last_error() -> str:

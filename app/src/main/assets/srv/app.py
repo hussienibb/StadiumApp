@@ -17,6 +17,7 @@ import inproc  # STADIUM-INPROC
 from aiohttp import WSMsgType, web
 
 from android_api import register as register_android_api
+import diag_bus  # --- DIAG_BUS_273 ---
 from extractor import register as register_extractor
 from iptv_fix import fetch_with_fallback, handle_playlist, parse_m3u
 from koora_clean import clean_koora_manifest, describe_playlist, seg_kind
@@ -252,8 +253,12 @@ async def handle_hls(request):
                 _save_ua(url, h["User-Agent"])
 
     except Exception as e:
+        diag_bus.log("hls_err", url=url, err=type(e).__name__, has_ref=bool(ref))
         return web.Response(status=502, text=f"upstream: {e}", headers=CORS)
 
+    if resp.status >= 400 or ".m3u8" in url:
+        diag_bus.log("hls", status=resp.status, url=url, has_ref=bool(ref), ref_url=ref,
+                     ua=h.get("User-Agent", "")[:24], m3u8=(".m3u8" in url))
     async with resp:
         head = await resp.content.read(2048)
         text = ""
@@ -755,6 +760,7 @@ async def handle_live_capture_push(request):
     try:
         data = await request.json()
     except Exception:
+        diag_bus.log("push_bad", why="invalid_json", origin=req_origin)
         return web.json_response({"ok": False, "error": "invalid_json"}, status=400, headers=hdrs)
 
     if not isinstance(data, dict):
@@ -762,6 +768,7 @@ async def handle_live_capture_push(request):
 
     seg_url = str(data.get("url") or "").strip()
     if not seg_url.startswith(("http://", "https://")):
+        diag_bus.log("push_bad", why="invalid_url", origin=req_origin, url=seg_url)
         return web.json_response({"ok": False, "error": "invalid_url"}, status=400, headers=hdrs)
 
     try:
@@ -811,6 +818,7 @@ async def handle_live_capture_push(request):
             _LIVE_CAPTURE_META["ua"] = ua
 
         cnt = len(_LIVE_CAPTURE_SEGS)
+        diag_bus.log("push", url=seg_url, origin=req_origin, has_ref=bool(referer), rotated=rotated, count=cnt)
 
     return web.json_response(
         {
@@ -866,6 +874,18 @@ def _register_live_capture_routes(app):
     app.router.add_post("/api/live-capture/clear", handle_live_capture_clear)
 # --- LIVE_CAPTURE_BRIDGE_END ---
 
+def _diag_extra():  # --- DIAG_BUS_273 ---
+    age = round(time.time() - _LIVE_CAPTURE_META['updated_at'], 1) if _LIVE_CAPTURE_META.get('updated_at') else None
+    return {
+        'live_capture': {
+            'segs': len(_LIVE_CAPTURE_SEGS),
+            'last_push_age_s': age,
+            'referer_set': bool(_LIVE_CAPTURE_META.get('referer')),
+            'ua_set': bool(_LIVE_CAPTURE_META.get('ua')),
+        }
+    }
+
+
 def create_app():
     app = web.Application(middlewares=[guard_mw, compress_mw], client_max_size=2**32)
     app.on_startup.append(_on_startup)
@@ -886,6 +906,7 @@ def create_app():
     app.router.add_post("/api/subtitle/auto", subtitle_auto_handler)
     _register_live_capture_routes(app)
     register_android_api(app)
+    diag_bus.register(app, extra=_diag_extra)  # --- DIAG_BUS_273 ---
     return app
 
 

@@ -8,3 +8,4 @@ local.properties
 *.iml
 __pycache__/
 tools/.backup/
+*.bak_*

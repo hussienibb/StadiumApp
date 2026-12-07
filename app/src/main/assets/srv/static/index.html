@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#060307"><title>Stadium</title>
 <style>
-:root{--bg:#060307;--ln:#2d1219;--r:#e11d2e;--r2:#ff4d5e;--rd:#8a0c19;--ok:#2ee59d;--tx:#f7eeee;--mut:#a38a8e;--gl:rgba(255,255,255,.055)}
+:root{--bg:#060307;--ln:#2d1219;--r:var(--r);--r2:var(--r2);--rd:var(--rd);--ok:#2ee59d;--tx:#f7eeee;--mut:#a38a8e;--gl:rgba(255,255,255,.055)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden}
 body{background:radial-gradient(800px 460px at 90% -10%,#4d0b16,transparent 62%),radial-gradient(700px 480px at -10% 5%,#2b060b,transparent 60%),var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
@@ -21,7 +21,7 @@ header{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;paddin
 .stage{flex:none;position:relative;align-self:center;aspect-ratio:16/9;height:max(150px,min(calc((100vw - 24px)*.5625),27dvh));background:#000;border-radius:16px;overflow:hidden;border:1px solid var(--ln);box-shadow:0 14px 40px #000c}
 #art{position:absolute;inset:0;direction:ltr}
 .ph{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:16px;background:radial-gradient(circle at 50% 40%,#5a0b18,#12040a 70%);color:var(--mut);font-size:13px}
-.ph .pi{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--r2),var(--rd));box-shadow:0 0 40px #e11d2e88;color:#fff}
+.ph .pi{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--r2),var(--rd));box-shadow:0 0 40px var(--r)88;color:#fff}
 .ph.err{color:#ffb3bb}
 .stage.run .ph{display:none}
 .ov{position:absolute;inset:0;z-index:50;display:none;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:#000c;font-size:13px}
@@ -40,11 +40,11 @@ header{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;paddin
 .stage .art-bottom{transition:opacity .25s}
 .stage:not(.idle) .art-bottom{opacity:1!important;visibility:visible!important}
 .stage.idle .art-bottom{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
-.stage .art-video-player{--art-theme:#e11d2e;--art-control-icon-scale:1.2}
+.stage .art-video-player{--art-theme:var(--r);--art-control-icon-scale:1.2}
 #tools{flex:none;padding:8px 12px 4px}
 .seg{display:flex;background:var(--gl);border:1px solid var(--ln);border-radius:14px;padding:3px;margin-bottom:8px}
 .seg button{flex:1;padding:9px 0;border:0;border-radius:11px;background:none;color:var(--mut);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;gap:6px}
-.seg button.on{background:linear-gradient(135deg,var(--r),var(--rd));color:#fff;box-shadow:0 4px 14px #e11d2e55}
+.seg button.on{background:linear-gradient(135deg,var(--r),var(--rd));color:#fff;box-shadow:0 4px 14px var(--r)55}
 .sr{display:flex;gap:8px}
 .sbox{position:relative;flex:1}
 .sbox .ic{position:absolute;top:13px;inset-inline-start:12px;color:var(--mut);pointer-events:none}
@@ -86,11 +86,11 @@ label{display:block;font-size:12px;color:var(--mut);margin:10px 0 5px}
 #more{text-align:center;padding:6px 0 10px}
 #more .btn{width:100%}
 .cnt{text-align:center;color:var(--mut);font-size:12px;margin:10px 0}.cnt.warn{color:#ffb86b}
-#fab{position:absolute;bottom:14px;inset-inline-end:14px;width:44px;height:44px;border-radius:50%;border:0;background:linear-gradient(135deg,#ff3347,var(--rd));color:#fff;display:none;align-items:center;justify-content:center;box-shadow:0 6px 18px #000a;z-index:5}
+#fab{position:absolute;bottom:14px;inset-inline-end:14px;width:44px;height:44px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--r2),var(--rd));color:#fff;display:none;align-items:center;justify-content:center;box-shadow:0 6px 18px #000a;z-index:5}
 #fab.on{display:flex}
 #linkp{position:absolute;inset:0;overflow:auto;padding:4px 12px 16px;display:none}
 .glass{background:var(--gl);border:1px solid var(--ln);border-radius:16px;padding:14px;backdrop-filter:blur(12px)}
-.btn{padding:12px 16px;border:0;border-radius:13px;color:#fff;font-weight:800;background:linear-gradient(135deg,#ff3347,var(--rd));box-shadow:0 6px 18px #e11d2e40;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn{padding:12px 16px;border:0;border-radius:13px;color:#fff;font-weight:800;background:linear-gradient(135deg,var(--r2),var(--rd));box-shadow:0 6px 18px var(--r)40;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn.g{background:var(--gl);border:1px solid var(--ln);box-shadow:none}
 .btn.wide{width:100%;margin-bottom:8px}
 .btn.sm{padding:8px 14px;font-size:13px}
@@ -153,7 +153,7 @@ nav button.on{color:var(--r2)}
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   z-index: 3; transition: background .2s, transform .1s;
 }
-.pf .del { right: 6px; color: #ff4d5e; }
+.pf .del { right: 6px; color: var(--r2); }
 .pf .edit { left: 6px; color: #2ee59d; }
 .pf .del:active, .pf .edit:active { transform: scale(0.85); background: rgba(0,0,0,0.8); }
 .pf .del .ic, .pf .edit .ic { width: 11px; height: 11px; stroke-width: 2.5; }
@@ -253,12 +253,12 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ic=(n,c="")=>`<svg class="ic ${c}"><use href="#i-${n}"/></svg>`;
 const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const COL=["#e11d2e","#ff7a18","#c026d3","#2563eb","#059669","#d97706"];
+const COL=["var(--r)","#ff7a18","#c026d3","#2563eb","#059669","#d97706"];
 const colOf=s=>COL[[...String(s)].reduce((a,c)=>a+c.charCodeAt(0),0)%COL.length];
 
 const stage=$("stage"),ph=$("ph"),phT=$("phT"),ovT=$("ovT"),tTitle=$("tTitle"),list=$("list"),sp=$("sp"),fab=$("fab"),sheet=$("sheet"),pn=$("pn");
 const LIM=500;
-const PP={fast:{buf:20,sync:3,cap:0,start:-1},stable:{buf:60,sync:6,cap:0,start:-1},saver:{buf:40,sync:6,cap:480,start:0},saver480:{buf:15,sync:4,cap:480,start:0,hlsMaxBuf:15,backBuf:10}};
+const PP={fast:{buf:30,sync:3,cap:0,start:-1},stable:{buf:60,sync:6,cap:0,start:-1},saver:{buf:60,sync:6,cap:480,start:0,hlsMaxBuf:60,backBuf:30},saver480:{buf:30,sync:4,cap:480,start:0,hlsMaxBuf:30,backBuf:15}};
 const PPH={fast:"تأخير أقل لكن مخزن أصغر، وقد يقطع على الشبكات الضعيفة.",stable:"مخزن أكبر وابتعاد عن حافة البث. الأنسب للهاتف.",saver:"يحدّ الجودة عند 480p ويبدأ بأخفض جودة. يوفر الباقة ويقلل التقطيع."};
 const I18N={"Play":"تشغيل","Pause":"إيقاف مؤقت","Volume":"الصوت","Mute":"كتم","Setting":"الإعدادات","Fullscreen":"ملء الشاشة","Exit Fullscreen":"خروج من ملء الشاشة","Web Fullscreen":"ملء الصفحة","Exit Web Fullscreen":"خروج من ملء الصفحة","Picture in Picture":"صورة داخل صورة","Aspect Ratio":"نسبة العرض","Default":"افتراضي","Play Speed":"سرعة التشغيل","Normal":"عادي","Lock":"قفل","Unlock":"فتح","Quality":"الجودة"};
 const MPCFG={enableWorker:false,enableStashBuffer:true,stashInitialSize:512*1024,liveBufferLatencyChasing:false,autoCleanupSourceBuffer:true,autoCleanupMaxBackwardDuration:40,autoCleanupMinBackwardDuration:20,lazyLoad:false};
@@ -921,7 +921,7 @@ function play(url,type,my){
   art=new Artplayer({
    container:"#art",url,type,autoplay:true,muted:false,volume:.8,isLive:liveNow,
    setting:true,playbackRate:!liveNow,aspectRatio:true,fullscreen:true,fullscreenWeb:true,pip:true,
-   autoOrientation:true,lock:true,gesture:true,theme:"#e11d2e",lang:"ar",i18n:{ar:I18N},
+   autoOrientation:true,lock:true,gesture:true,theme:"var(--r)",lang:"ar",i18n:{ar:I18N},
    moreVideoAttr:{playsInline:true,"webkit-playsinline":true},
    customType:{
     hls:(v,u,a)=>startHls(v,u,a,p,my),
@@ -966,6 +966,7 @@ async function loadStream(){
     return;
   }
   if(!/^https?:\/\//i.test(input))return fail("صيغة غير مدعومة (rtmp/udp). استخدم VLC");
+  if((input.includes("livekooravip.com")||input.includes("siiir.online")) && !$("refIn").value.trim()) { $("refIn").value="https://912acsss8af382.sirtv.top/playerv5.php"; toast("تم حقن Referer تلقائياً", "ok"); }
  const ua=$("uaIn").value.trim(),ref=$("refIn").value.trim();
  const url="/hls?u="+encodeURIComponent(input)+(ref?"&ref="+encodeURIComponent(ref):"")+(ua?"&ua="+encodeURIComponent(ua):"");
  let k;

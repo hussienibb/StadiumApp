@@ -192,6 +192,101 @@ E("exBody").addEventListener("click", e => {
   if (e.target.closest("#exCancel")) { stopScan(); show(`<div class="exn">أُلغي الفحص.</div>`); }
   if (e.target.closest("#exRetry")) run();
 });
+
+// ═══ STADIUM-292: Android WebView SmartExtractor button ═══
+(function () {
+    "use strict";
+    try {
+        if (typeof E !== "function" || typeof modal === "undefined" || !modal) return;
+        const row2 = modal.querySelector(".exin-row2");
+        if (!row2) return;
+
+        const smartBtn = document.createElement("button");
+        smartBtn.id = "exGoSmart";
+        smartBtn.className = "btn";
+        smartBtn.style.cssText = "background:linear-gradient(135deg,#8b5cf6,#5b21b6);color:#fff;border:0;margin-top:6px;width:100%;";
+        smartBtn.textContent = "🚀 استخراج ذكي v2 (Android WebView)";
+        row2.after(smartBtn);
+
+        const hasNative = () =>
+            (typeof window.StadiumNative !== "undefined") &&
+            (typeof window.StadiumNative.startSmartExtract === "function");
+
+        if (!hasNative()) {
+            smartBtn.style.display = "none";
+        }
+
+        smartBtn.onclick = function () {
+            if (!hasNative()) {
+                return (typeof toast === "function") ? toast("هذه الميزة متاحة فقط داخل التطبيق", "error") : alert("Not in app");
+            }
+            const urlEl = E("exUrl");
+            const url = urlEl ? urlEl.value.replace(/\s+/g, "") : "";
+            if (!/^https?:\/\/\S+$/i.test(url)) {
+                return show('<div class="exn err">أدخل رابطاً صحيحاً</div>');
+            }
+            hput(url);
+            chips();
+            const requestId = "re_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+            show('<div class="exw"><div class="spin"></div><div id="exStep">جاري التهيئة…</div><button class="btn g" id="exCancel" style="padding:8px 18px">إلغاء</button></div>');
+            try {
+                window.StadiumNative.startSmartExtract(url, requestId);
+            } catch (e) {
+                show('<div class="exn err">خطأ في البدء: ' + X(e.message) + '</div>');
+            }
+        };
+
+        window.__onSmartExtractProgress = function (msg) {
+            const t = E("exStep");
+            if (t) t.textContent = msg;
+        };
+
+        window.__onSmartExtractResult = function (d, requestId) {
+            try {
+                d = d || {};
+                const streams = d.streams || [];
+                const iframes = d.iframes || [];
+                const error = d.error;
+                const duration = d.durationMs || 0;
+
+                if (error && !streams.length) {
+                    show('<div class="exn err">فشل: ' + X(error) + '</div><div class="exn"><button class="btn g" id="exRetry">إعادة المحاولة</button></div>');
+                    return;
+                }
+                if (!streams.length) {
+                    const extra = iframes.length ? " (" + iframes.length + " iframe مفحوص لكن بدون روابط)" : "";
+                    show('<div class="exn">لم نعثر على روابط' + X(extra) + '.</div><div class="exn"><button class="btn g" id="exRetry">إعادة المحاولة</button></div>');
+                    return;
+                }
+
+                results = streams.map(function (s) {
+                    return {
+                        url: s.url,
+                        kind: s.kind || "hls",
+                        quality: "",
+                        source: s.source || "webview",
+                        verified: null,
+                        ref: s.ref || "",
+                        ua: navigator.userAgent,
+                        found_at: Date.now() / 1000 | 0,
+                        expires_in: 300
+                    };
+                });
+
+                const dur = (duration / 1000).toFixed(1);
+                const info = iframes.length
+                    ? (iframes.length + " iframe · " + dur + "ث")
+                    : (dur + "ث");
+                show('<div class="exl">' + results.length + ' رابط · ' + info + ' (WebView)</div>' + results.map(card).join(""));
+            } catch (e) {
+                show('<div class="exn err">خطأ في الاستقبال: ' + X(e.message) + '</div>');
+            }
+        };
+    } catch (e) {
+        console.warn("[STADIUM-292] smart button setup failed:", e);
+    }
+})();
+
 })();
 
 // --- SURGICAL_GUARD_STATIC_EXTRACTOR ---

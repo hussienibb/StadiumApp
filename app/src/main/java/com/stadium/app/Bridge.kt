@@ -83,4 +83,95 @@ class Bridge(private val a: MainActivity) {
 
     private fun BuildConfig_VERSION(c: MainActivity): String =
         c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: ""
+
+
+    @JavascriptInterface
+    fun startSmartExtract(url: String, requestId: String) {
+        try { a.activeExtractor?.cancel() } catch (_: Exception) {}
+        a.activeExtractor = null
+
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            a.webView.post {
+                try {
+                    a.webView.evaluateJavascript(
+                        "window.__onSmartExtractResult && window.__onSmartExtractResult({error:'invalid_url'}, '${escJs(requestId)}')",
+                        null
+                    )
+                } catch (_: Exception) {}
+            }
+            return
+        }
+
+        a.runOnUiThread {
+            val extractor = SmartExtractor(
+                context = a,
+                initialUrl = url,
+                maxWait = 90,
+                onProgress = { msg ->
+                    a.webView.post {
+                        try {
+                            a.webView.evaluateJavascript(
+                                "window.__onSmartExtractProgress && window.__onSmartExtractProgress('${escJs(msg)}')",
+                                null
+                            )
+                        } catch (_: Exception) {}
+                    }
+                },
+                onComplete = { result ->
+                    val json = try { buildExtractJson(result) } catch (t: Throwable) {
+                        "{\"error\":\"json_error\"}"
+                    }
+                    a.webView.post {
+                        try {
+                            a.webView.evaluateJavascript(
+                                "window.__onSmartExtractResult && window.__onSmartExtractResult($json, '${escJs(requestId)}')",
+                                null
+                            )
+                        } catch (_: Exception) {}
+                    }
+                    a.activeExtractor = null
+                }
+            )
+            a.activeExtractor = extractor
+            extractor.start()
+        }
+    }
+
+    private fun buildExtractJson(r: SmartExtractor.SmartExtractResult): String {
+        val o = org.json.JSONObject()
+        val sa = org.json.JSONArray()
+        r.streams.forEach { st ->
+            val so = org.json.JSONObject()
+            so.put("url", st.url)
+            so.put("kind", st.kind)
+            so.put("source", st.source)
+            so.put("ref", st.ref)
+            sa.put(so)
+        }
+        o.put("streams", sa)
+        val ia = org.json.JSONArray()
+        r.iframes.forEach { ia.put(it) }
+        o.put("iframes", ia)
+        val sta = org.json.JSONArray()
+        r.stages.forEach { sta.put(it) }
+        o.put("stages", sta)
+        r.error?.let { o.put("error", it) }
+        o.put("durationMs", r.durationMs)
+        return o.toString()
+    }
+
+    private fun escJs(s: String): String {
+        val sb = StringBuilder()
+        for (c in s) {
+            when (c) {
+                '\\' -> sb.append("\\\\")
+                '\'' -> sb.append("\\'")
+                '\n' -> sb.append(" ")
+                '\r' -> sb.append(" ")
+                else -> sb.append(c)
+            }
+        }
+        return sb.toString()
+    }
+
 }

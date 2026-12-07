@@ -36,6 +36,7 @@ import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
     lateinit var webView: WebView
+    var activeExtractor: SmartExtractor? = null
     lateinit var root: FrameLayout
     private lateinit var boot: LinearLayout
     private lateinit var bootText: TextView

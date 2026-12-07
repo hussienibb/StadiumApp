@@ -516,7 +516,7 @@ def parse_extractor_output(text, page_url, user_agent):
     for u in urls:
         u = u.strip().rstrip(".,;)")
         is_real_koora = "live--koora.com/kooora" in u
-        is_fake = "sirtv.top" in u or "kcpush" in u or "playerv5" in u
+        is_fake = "siiir.online" in u or "kcpush" in u or "playerv5" in u
         if (
             not u
             or is_fake

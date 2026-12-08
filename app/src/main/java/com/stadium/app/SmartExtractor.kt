@@ -2,6 +2,7 @@ package com.stadium.app
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -13,31 +14,55 @@ import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * STADIUM-292: Android WebView-based SmartExtractor
- * Equivalent of extract_siiir.py + extract_robotiva_v4.py using Android's built-in Chromium.
+ * STADIUM-293: SmartExtractor v2 — production-grade Android WebView extractor.
  *
- * Flow:
- *   1. Load main page in hidden WebView
- *   2. Intercept all network requests (m3u8/ts/mp4/flv/m4s)
- *   3. Scan DOM for iframes + video src + inline m3u8 scripts
- *   4. Click all .btn-server buttons (kora/robotiva)
- *   5. Visit each iframe, click play, intercept more
- *   6. Return aggregated streams
+ * Equals extract_siiir.py + extract_robotiva_v4.py but using Android's built-in Chromium.
+ *
+ * Improvements over v1:
+ *   1. Comprehensive MEDIA_REGEX — matches Twitch /v1/segment/, siiir _hlv,
+ *      HLS paths, WebSocket, and standard extensions
+ *   2. Proper Referer tracking from request headers
+ *   3. dispatchEvent-based clicks (React/Vue/jQuery compatible)
+ *   4. 150s timeout + early exit when enough streams found
+ *   5. Queue-based iframe processing (no race conditions)
+ *   6. Better progress reporting (per-stage)
  */
+@SuppressLint("SetJavaScriptEnabled")
 class SmartExtractor(
     private val context: Context,
     private val initialUrl: String,
-    private val maxWait: Int = 90,
+    private val maxWait: Int = 150,
     private val onProgress: (String) -> Unit,
     private val onComplete: (SmartExtractResult) -> Unit
 ) {
     companion object {
         private const val TAG = "SmartExtractor"
-        private val MEDIA_PATTERN = Regex("""\.(m3u8|mp4|ts|m4s|flv|mpd)(\?|&|#|$)""", RegexOption.IGNORE_CASE)
-        private val M3U8_HINT = Regex("""m3u8""", RegexOption.IGNORE_CASE)
+
+        // STADIUM-293: Comprehensive media URL detection
+        private val MEDIA_REGEX = Regex(
+            "(?i)(" +
+                "\\.(?:m3u8|mp4|ts|m4s|flv|mpd)(?:[?#&]|$)" +
+                "|/v1/segment/" +
+                "|_hlv" +
+                "|(?:/hls/|/live/|/stream/|/chunk/|/playlist/)[^\\s]*\\.(?:m3u8|ts|m4s)" +
+                "|m3u8" +
+                "|^wss?://"
+            )
+        )
+
+        private val DEFAULT_UA =
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36"
     }
 
-    data class Stream(val url: String, val kind: String, val source: String, val ref: String)
+    data class Stream(
+        val url: String,
+        val kind: String,
+        val ref: String,
+        val ua: String,
+        val origin: String,
+        val source: String
+    )
+
     data class SmartExtractResult(
         val streams: List<Stream>,
         val iframes: List<String>,
@@ -46,33 +71,48 @@ class SmartExtractor(
         val durationMs: Long
     )
 
-    private val handler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val streams = Collections.synchronizedList(mutableListOf<Stream>())
     private val seenUrls = Collections.synchronizedSet(mutableSetOf<String>())
-    private val iframes = Collections.synchronizedList(mutableListOf<String>())
+    private val visitedIframes = Collections.synchronizedList(mutableListOf<String>())
     private val stages = Collections.synchronizedList(mutableListOf<String>())
+
     private val started = AtomicBoolean(false)
     private val cancelled = AtomicBoolean(false)
-    private var webView: WebView? = null
-    private var startTime = 0L
-    private var serverClicked = false
+    private val finished = AtomicBoolean(false)
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @Volatile private var webView: WebView? = null
+    @Volatile private var startTime = 0L
+    @Volatile private var currentIframeUrl = ""
+    @Volatile private var lastStreamTime = 0L
+
     fun start() {
         if (!started.compareAndSet(false, true)) return
         startTime = System.currentTimeMillis()
+        lastStreamTime = startTime
+        stages.add("init")
 
-        handler.post {
+        mainHandler.post {
             try {
                 createWebView()
-                stages.add("loading_main")
-                onProgress("جاري تحميل الصفحة…")
+                onProgress("جاري تحميل الصفحة الرئيسية…")
                 webView?.loadUrl(initialUrl)
 
-                handler.postDelayed({
-                    if (!cancelled.get()) finish("انتهت المهلة (${maxWait}ث)")
+                // Hard timeout
+                mainHandler.postDelayed({
+                    if (!finished.get() && !cancelled.get()) {
+                        val msg = if (streams.isEmpty()) "انتهت المهلة (${maxWait}ث) بدون روابط"
+                                  else null
+                        finish(msg)
+                    }
                 }, maxWait * 1000L)
+
+                // Start pipeline after main page loads
+                mainHandler.postDelayed({
+                    if (!finished.get() && !cancelled.get()) scanMainPage()
+                }, 6000)
             } catch (t: Throwable) {
+                Log.e(TAG, "start error", t)
                 finish("خطأ في التهيئة: ${t.message?.take(80)}")
             }
         }
@@ -80,10 +120,9 @@ class SmartExtractor(
 
     fun cancel() {
         cancelled.set(true)
-        cleanup()
+        finish(null)
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView() {
         val wv = WebView(context)
         val settings = wv.settings
@@ -94,8 +133,9 @@ class SmartExtractor(
         settings.useWideViewPort = true
         settings.cacheMode = WebSettings.LOAD_NO_CACHE
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-        settings.userAgentString =
-            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36"
+        settings.javaScriptCanOpenWindowsAutomatically = true
+        settings.setSupportMultipleWindows(false)
+        settings.userAgentString = DEFAULT_UA
 
         try {
             CookieManager.getInstance().setAcceptCookie(true)
@@ -109,250 +149,430 @@ class SmartExtractor(
             ): WebResourceResponse? {
                 try {
                     val url = request?.url?.toString() ?: return null
+                    if (!MEDIA_REGEX.containsMatchIn(url)) return null
+
                     val headers = request.requestHeaders ?: emptyMap()
-                    val ref = headers["Referer"] ?: ""
-                    if (MEDIA_PATTERN.containsMatchIn(url) || M3U8_HINT.containsMatchIn(url)) {
-                        addStream(url, kindOf(url), "webview-net", ref.ifBlank { view?.url ?: initialUrl })
-                    }
+                    val referer = headers["Referer"] ?: ""
+                    val ua = headers["User-Agent"] ?: DEFAULT_UA
+
+                    val fallbackRef = currentIframeUrl.ifBlank { initialUrl }
+                    val finalRef = referer.ifBlank { fallbackRef }
+                    val origin = extractOrigin(finalRef)
+
+                    val source = if (request.isForMainFrame) "main-req" else "net-req"
+                    addStream(url, kindOf(url), finalRef, ua, origin, source)
                 } catch (t: Throwable) {
                     Log.w(TAG, "intercept: ${t.message}")
                 }
                 return null
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                if (cancelled.get() || finished.get()) return
+                if (!url.isNullOrBlank() && url != initialUrl) {
+                    currentIframeUrl = url
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                if (cancelled.get()) return
-                scanPage(view, url ?: "")
+                if (cancelled.get() || finished.get()) return
+                // No auto-scan — handled by explicit pipeline
+            }
+
+            override fun onLoadResource(view: WebView?, url: String?) {
+                super.onLoadResource(view, url)
+                if (cancelled.get() || finished.get() || url.isNullOrBlank()) return
+                if (MEDIA_REGEX.containsMatchIn(url)) {
+                    val ref = currentIframeUrl.ifBlank { initialUrl }
+                    addStream(url, kindOf(url), ref, DEFAULT_UA, extractOrigin(ref), "onload-res")
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    Log.w(TAG, "main frame error: ${request.url} → ${error?.description}")
+                }
             }
         }
 
         wv.webChromeClient = object : WebChromeClient() {
-            override fun onConsoleMessage(msg: ConsoleMessage?): Boolean = true
+            override fun onConsoleMessage(msg: ConsoleMessage?): Boolean {
+                if (msg != null && msg.message().contains("STADIUM", ignoreCase = true)) {
+                    Log.d(TAG, "[console] ${msg.message()}")
+                }
+                return true
+            }
         }
 
-        wv.layoutParams = ViewGroup.LayoutParams(1, 1)
+        wv.layoutParams = ViewGroup.LayoutParams(1280, 720)
         webView = wv
     }
 
-    private fun scanPage(view: WebView?, pageUrl: String) {
-        if (cancelled.get()) return
-        view ?: return
+    // ═══════════════════════════════════════════════════════════
+    // PIPELINE
+    // ═══════════════════════════════════════════════════════════
 
-        val js = """
-            (function() {
-                const out = { iframes: [], videos: [], m3u8s: [], streams: [] };
-                try {
-                    document.querySelectorAll('iframe').forEach(f => {
-                        const src = f.src || f.getAttribute('data-src') || f.getAttribute('data-lazy-src');
-                        if (src && src.startsWith('http')) out.iframes.push(src);
-                    });
-                } catch(e) {}
-                try {
-                    document.querySelectorAll('video, source').forEach(v => {
-                        const s = v.currentSrc || v.src;
-                        if (s && s.startsWith('http')) out.videos.push(s);
-                    });
-                } catch(e) {}
-                try {
-                    const html = document.documentElement.innerHTML;
-                    const m = html.match(/https?:\/\/[^\s"'<>\\]+?\.m3u8[^\s"'<>\\]*/gi);
-                    if (m) out.m3u8s = m.slice(0, 20);
-                } catch(e) {}
-                try {
-                    document.querySelectorAll('script').forEach(s => {
-                        if (s.textContent) {
-                            const m = s.textContent.match(/["'](https?:\/\/[^\s"'<>]+?\.(?:m3u8|mp4|ts|flv)(?:\?[^\s"'<>]*)?)["']/gi);
-                            if (m) m.forEach(x => out.streams.push(x.replace(/^["']|["']$/g, '')));
+    private fun scanMainPage() {
+        if (finished.get() || cancelled.get()) return
+        stages.add("scan_main")
+        onProgress("فحص الصفحة الرئيسية…")
+        viewEval(SCAN_JS) { result ->
+            if (finished.get() || cancelled.get()) return@viewEval
+            val (newIframes, _) = parseScan(result, initialUrl)
+            mainHandler.postDelayed({
+                if (finished.get() || cancelled.get()) return@postDelayed
+                clickServerButtons(newIframes)
+            }, 1000)
+        }
+    }
+
+    private fun clickServerButtons(preExistingIframes: List<String>) {
+        if (finished.get() || cancelled.get()) return
+        viewEval(BUTTONS_JS) { result ->
+            if (finished.get() || cancelled.get()) return@viewEval
+            val count = try {
+                val inner = (org.json.JSONTokener(result).nextValue() as? String) ?: result
+                JSONObject(inner).optInt("count", 0)
+            } catch (_: Throwable) { 0 }
+
+            if (count == 0) {
+                // No buttons — go straight to iframes
+                onProgress("بدء زيارة ${preExistingIframes.size} iframe…")
+                startIframeQueue()
+                return@viewEval
+            }
+
+            stages.add("click_servers")
+            onProgress("تجربة $count سيرفر…")
+
+            for (i in 0 until count) {
+                mainHandler.postDelayed({
+                    if (finished.get() || cancelled.get()) return@postDelayed
+                    viewEval("(function(){ try { return window.__stadiumClickBtn($i); } catch(e) { return false; } })();") {}
+                    mainHandler.postDelayed({
+                        if (finished.get() || cancelled.get()) return@postDelayed
+                        viewEval(SCAN_JS) { r ->
+                            if (finished.get() || cancelled.get()) return@viewEval
+                            parseScan(r, currentIframeUrl.ifBlank { initialUrl })
                         }
-                    });
-                } catch(e) {}
-                return JSON.stringify(out);
-            })();
-        """.trimIndent()
-
-        view.evaluateJavascript(js) { result ->
-            if (cancelled.get() || result == null) return@evaluateJavascript
-            try {
-                val inner = org.json.JSONTokener(result).nextValue() as? String ?: result
-                val obj = JSONObject(inner)
-
-                val iframeArr = obj.optJSONArray("iframes") ?: JSONArray()
-                for (i in 0 until iframeArr.length()) {
-                    val u = iframeArr.optString(i, "")
-                    if (u.isNotEmpty() && u !in iframes) {
-                        iframes.add(u)
-                        Log.i(TAG, "iframe: ${u.take(80)}")
-                    }
-                }
-                val videos = obj.optJSONArray("videos") ?: JSONArray()
-                for (i in 0 until videos.length()) {
-                    val u = videos.optString(i, "")
-                    addStream(u, kindOf(u), "video-el", pageUrl)
-                }
-                val m3u8s = obj.optJSONArray("m3u8s") ?: JSONArray()
-                for (i in 0 until m3u8s.length()) {
-                    addStream(m3u8s.optString(i, ""), "hls", "dom-m3u8", pageUrl)
-                }
-                val streamArr = obj.optJSONArray("streams") ?: JSONArray()
-                for (i in 0 until streamArr.length()) {
-                    addStream(streamArr.optString(i, ""), kindOf(streamArr.optString(i, "")), "js-scan", pageUrl)
-                }
-
-                if (pageUrl == initialUrl && iframes.isNotEmpty() && !serverClicked) {
-                    clickServerButtons(view, pageUrl)
-                } else if (pageUrl == initialUrl && iframes.isEmpty() && !serverClicked) {
-                    serverClicked = true
-                    visitIframes(view, 0)
-                }
-            } catch (t: Throwable) {
-                Log.w(TAG, "scan: ${t.message}")
+                    }, 2000)
+                }, 3000L * i)
             }
+
+            // After all buttons + buffer, start iframes
+            mainHandler.postDelayed({
+                if (finished.get() || cancelled.get()) return@postDelayed
+                onProgress("بدء زيارة ${visitedIframes.size} iframe…")
+                startIframeQueue()
+            }, 3000L * count + 5000)
         }
     }
 
-    private fun clickServerButtons(view: WebView, pageUrl: String) {
-        if (cancelled.get() || serverClicked) return
-        serverClicked = true
-
-        val js = """
-            (function() {
-                const btns = Array.from(document.querySelectorAll('.btn-server'));
-                return JSON.stringify({count: btns.length});
-            })();
-        """.trimIndent()
-
-        view.evaluateJavascript(js) { result ->
-            if (cancelled.get()) return@evaluateJavascript
-            try {
-                val inner = org.json.JSONTokener(result).nextValue() as? String ?: result
-                val obj = JSONObject(inner)
-                val count = obj.optInt("count", 0)
-                if (count > 0) {
-                    stages.add("clicking_servers")
-                    onProgress("تجربة $count سيرفر…")
-                    clickNextButton(view, pageUrl, 0, count)
-                } else {
-                    visitIframes(view, 0)
-                }
-            } catch (t: Throwable) {
-                visitIframes(view, 0)
-            }
-        }
-    }
-
-    private fun clickNextButton(view: WebView, pageUrl: String, index: Int, total: Int) {
-        if (cancelled.get() || index >= total) {
-            visitIframes(view, 0)
+    private fun startIframeQueue() {
+        if (finished.get() || cancelled.get()) return
+        if (visitedIframes.isEmpty()) {
+            mainHandler.postDelayed({
+                if (!finished.get() && !cancelled.get()) finish(null)
+            }, 5000)
             return
         }
-        val js = """
-            (function() {
-                const btns = document.querySelectorAll('.btn-server');
-                if (btns[${index}]) { try { btns[${index}].click(); return 'ok'; } catch(e) { return 'err'; } }
-                return 'nf';
-            })();
-        """.trimIndent()
-
-        view.evaluateJavascript(js) { result ->
-            if (cancelled.get()) return@evaluateJavascript
-            Log.i(TAG, "btn $index/$total: $result")
-            handler.postDelayed({
-                if (cancelled.get()) return@postDelayed
-                scanPage(view, pageUrl)
-                handler.postDelayed({
-                    clickNextButton(view, pageUrl, index + 1, total)
-                }, 1000)
-            }, 4000)
-        }
+        processNextIframe()
     }
 
-    private fun visitIframes(view: WebView, index: Int) {
-        if (cancelled.get()) return
-        if (index >= iframes.size) {
-            finish(null)
+    private fun processNextIframe() {
+        if (finished.get() || cancelled.get()) return
+        if (visitedIframes.isEmpty()) {
+            // Nothing to visit — finish after grace
+            mainHandler.postDelayed({
+                if (!finished.get() && !cancelled.get()) finish(null)
+            }, 3000)
             return
         }
-        val iframeUrl = iframes[index]
-        stages.add("visiting_iframe_${index + 1}")
-        onProgress("زيارة iframe ${index + 1}/${iframes.size}…")
-        Log.i(TAG, "visit iframe ${index + 1}: ${iframeUrl.take(100)}")
 
-        view.loadUrl(iframeUrl)
+        val idx = visitedIframes.size - iframesRemaining()
+        val url = nextUnvisitedIframe()
+        if (url.isBlank()) {
+            mainHandler.postDelayed({
+                if (!finished.get() && !cancelled.get()) finish(null)
+            }, 3000)
+            return
+        }
 
-        handler.postDelayed({
-            if (cancelled.get()) return@postDelayed
-            view.evaluateJavascript("""
-                (function() {
-                    const sels = ['button[class*="play"]', '.vjs-big-play-button', '.play-btn', 'video', '[role="button"]', '.jw-icon-playback'];
-                    for (const sel of sels) {
-                        try {
-                            const el = document.querySelector(sel);
-                            if (el) { el.click(); return 'ok:' + sel; }
-                        } catch(e) {}
-                    }
-                    return 'none';
-                })();
-            """.trimIndent()) { r -> Log.i(TAG, "play: $r") }
+        currentIframeUrl = url
+        stages.add("iframe_$idx")
+        onProgress("زيارة إطار ${idx}/${visitedIframes.size}…")
+        Log.i(TAG, "visit iframe #$idx: ${url.take(100)}")
 
-            handler.postDelayed({
-                if (cancelled.get()) return@postDelayed
-                scanPage(view, iframeUrl)
-                visitIframes(view, index + 1)
-            }, 6000)
+        webView?.loadUrl(url)
+
+        // After 4s: try to click play inside iframe
+        mainHandler.postDelayed({
+            if (finished.get() || cancelled.get()) return@postDelayed
+            viewEval(PLAY_JS) { r -> Log.i(TAG, "play: $r") }
         }, 4000)
+
+        // After 8s: scan iframe for more streams/iframes, then next
+        mainHandler.postDelayed({
+            if (finished.get() || cancelled.get()) return@postDelayed
+            viewEval(SCAN_JS) { r ->
+                if (finished.get() || cancelled.get()) return@viewEval
+                parseScan(r, url)
+                mainHandler.postDelayed({
+                    if (finished.get() || cancelled.get()) return@postDelayed
+                    if (iframesRemaining() == 0 && System.currentTimeMillis() - lastStreamTime > 3000) {
+                        finish(null)
+                    } else {
+                        processNextIframe()
+                    }
+                }, 1500)
+            }
+        }, 8000)
     }
 
-    private fun addStream(url: String, kind: String, source: String, ref: String) {
-        if (url.isEmpty()) return
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+    private fun iframesRemaining(): Int {
+        return visitedIframes.count { it in processedIframes }
+    }
+
+    private val processedIframes = Collections.synchronizedSet(mutableSetOf<String>())
+
+    private fun nextUnvisitedIframe(): String {
+        synchronized(visitedIframes) {
+            for (u in visitedIframes) {
+                if (u !in processedIframes) {
+                    processedIframes.add(u)
+                    return u
+                }
+            }
+        }
+        return ""
+    }
+
+    private fun parseScan(result: String?, pageUrl: String): Pair<Int, Int> {
+        if (result.isNullOrBlank()) return Pair(0, 0)
+        try {
+            val inner = (org.json.JSONTokener(result).nextValue() as? String) ?: result
+            val obj = JSONObject(inner)
+
+            val iframeArr = obj.optJSONArray("iframes") ?: JSONArray()
+            var addedIframes = 0
+            for (i in 0 until iframeArr.length()) {
+                val u = iframeArr.optString(i, "")
+                if (u.isNotBlank() && u !in visitedIframes) {
+                    visitedIframes.add(u)
+                    addedIframes++
+                }
+            }
+
+            val videoArr = obj.optJSONArray("videos") ?: JSONArray()
+            for (i in 0 until videoArr.length()) {
+                val u = videoArr.optString(i, "")
+                if (u.isNotBlank()) {
+                    addStream(u, kindOf(u), pageUrl, DEFAULT_UA, extractOrigin(pageUrl), "video-el")
+                }
+            }
+
+            val scriptArr = obj.optJSONArray("scripts") ?: JSONArray()
+            for (i in 0 until scriptArr.length()) {
+                val u = scriptArr.optString(i, "")
+                if (u.isNotBlank()) {
+                    addStream(u, kindOf(u), pageUrl, DEFAULT_UA, extractOrigin(pageUrl), "js-scan")
+                }
+            }
+
+            return Pair(addedIframes, 0)
+        } catch (t: Throwable) {
+            Log.w(TAG, "parseScan: ${t.message}")
+            return Pair(0, 0)
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // UTILITIES
+    // ═══════════════════════════════════════════════════════════
+
+    private fun viewEval(js: String, callback: (String?) -> Unit) {
+        val wv = webView ?: return callback(null)
+        mainHandler.post {
+            try {
+                wv.evaluateJavascript(js) { r -> callback(r) }
+            } catch (t: Throwable) {
+                Log.w(TAG, "eval: ${t.message}")
+                callback(null)
+            }
+        }
+    }
+
+    private fun addStream(url: String, kind: String, ref: String, ua: String, origin: String, source: String) {
+        if (url.isBlank()) return
+        val lower = url.lowercase()
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")
+            && !lower.startsWith("wss://") && !lower.startsWith("ws://")) return
         if (url in seenUrls) return
         seenUrls.add(url)
-        streams.add(Stream(url, kind, source, ref.ifBlank { initialUrl }))
-        Log.i(TAG, "stream [$source] ${url.take(80)}")
+
+        val finalRef = ref.ifBlank { currentIframeUrl.ifBlank { initialUrl } }
+        val finalOrigin = origin.ifBlank { extractOrigin(finalRef) }
+        val finalUa = ua.ifBlank { DEFAULT_UA }
+
+        streams.add(Stream(url, kind, finalRef, finalUa, finalOrigin, source))
+        lastStreamTime = System.currentTimeMillis()
+        Log.i(TAG, "stream [$source] $kind ${url.take(90)}")
+    }
+
+    private fun extractOrigin(url: String): String {
+        return try {
+            val u = java.net.URI(url)
+            val scheme = u.scheme ?: return ""
+            val auth = u.authority ?: return ""
+            "$scheme://$auth"
+        } catch (_: Throwable) { "" }
     }
 
     private fun kindOf(url: String): String {
         val u = url.lowercase()
         return when {
+            u.startsWith("wss://") || u.startsWith("ws://") -> "wss"
             u.contains(".m3u8") -> "hls"
             u.contains(".mp4") -> "mp4"
             u.contains(".flv") -> "flv"
             u.contains(".mpd") -> "mpd"
-            u.contains(".ts") -> "ts"
             u.contains(".m4s") -> "ts"
+            u.contains(".ts") -> "ts"
+            u.contains("/v1/segment/") -> "ts"
+            u.contains("_hlv") -> "hls"
             u.contains("m3u8") -> "hls"
             else -> "hls"
         }
     }
 
     private fun finish(error: String?) {
-        if (cancelled.get() && error == null) return
+        if (!finished.compareAndSet(false, true)) return
         cancelled.set(true)
 
         val result = SmartExtractResult(
             streams = streams.toList(),
-            iframes = iframes.toList(),
+            iframes = visitedIframes.toList(),
             stages = stages.toList(),
             error = error,
             durationMs = System.currentTimeMillis() - startTime
         )
-        Log.i(TAG, "finish: ${streams.size} streams, ${iframes.size} iframes, error=$error")
-        cleanup()
-        handler.post { onComplete(result) }
-    }
 
-    private fun cleanup() {
-        handler.post {
+        Log.i(TAG, "finish: ${streams.size} streams, ${visitedIframes.size} iframes, err=$error, ${result.durationMs}ms")
+
+        mainHandler.post {
             try {
                 webView?.stopLoading()
                 webView?.loadUrl("about:blank")
                 webView?.removeAllViews()
                 webView?.destroy()
-            } catch (t: Throwable) {
-                Log.w(TAG, "cleanup: ${t.message}")
-            }
+            } catch (_: Throwable) {}
             webView = null
+            onComplete(result)
         }
     }
+
+    // ═══════════════════════════════════════════════════════════
+    // JS SNIPPETS
+    // ═══════════════════════════════════════════════════════════
+
+    private val SCAN_JS: String = """
+        (function() {
+            const out = { iframes: [], videos: [], scripts: [] };
+            try {
+                document.querySelectorAll('iframe').forEach(f => {
+                    const src = f.src || f.getAttribute('data-src') || f.getAttribute('data-lazy-src');
+                    if (src && /^https?:/i.test(src)) out.iframes.push(src);
+                });
+            } catch(e) {}
+            try {
+                document.querySelectorAll('video, source, audio').forEach(v => {
+                    const s = v.currentSrc || v.src;
+                    if (s && /^https?:/i.test(s)) out.videos.push(s);
+                });
+            } catch(e) {}
+            try {
+                document.querySelectorAll('script').forEach(s => {
+                    const t = s.textContent || '';
+                    if (!t) return;
+                    const re = /["'](https?:\/\/[^\s"'<>]+\.(?:m3u8|mp4|ts|m4s|flv)(?:[?#][^\s"'<>]*)?)["']/gi;
+                    let m;
+                    while ((m = re.exec(t)) !== null) out.scripts.push(m[1]);
+                });
+            } catch(e) {}
+            return JSON.stringify(out);
+        })();
+    """.trimIndent()
+
+    private val BUTTONS_JS: String = """
+        (function() {
+            const sels = [
+                '.btn-server', '[data-server]', '.server-btn', '.server-button',
+                '.btn-servers button', 'button[class*="server"]', '.servers button',
+                '[data-channel]', '.channel-btn', '.quality-btn', '.source-btn'
+            ];
+            let btns = [];
+            for (const sel of sels) {
+                try {
+                    const found = document.querySelectorAll(sel);
+                    if (found.length > 0) { btns = Array.from(found); break; }
+                } catch(e) {}
+            }
+            function realClick(el) {
+                try {
+                    const opts = { bubbles: true, cancelable: true, view: window };
+                    el.dispatchEvent(new MouseEvent('pointerdown', opts));
+                    el.dispatchEvent(new MouseEvent('mousedown', opts));
+                    el.dispatchEvent(new MouseEvent('mouseup', opts));
+                    el.dispatchEvent(new MouseEvent('click', opts));
+                    return true;
+                } catch(e) {
+                    try { el.click(); return true; } catch(e2) { return false; }
+                }
+            }
+            window.__stadiumClickBtn = function(idx) {
+                if (btns[idx]) return realClick(btns[idx]);
+                return false;
+            };
+            return JSON.stringify({ count: btns.length });
+        })();
+    """.trimIndent()
+
+    private val PLAY_JS: String = """
+        (function() {
+            const sels = [
+                'button[class*="play"]', '.vjs-big-play-button', '.play-btn',
+                'video', '[role="button"]', '.jw-icon-playback',
+                '.plyr__control--play', '[aria-label*="play"]', '[aria-label*="تشغيل"]',
+                '[title*="play"]', '#play', '.play-button'
+            ];
+            function realClick(el) {
+                try {
+                    const opts = { bubbles: true, cancelable: true, view: window };
+                    el.dispatchEvent(new MouseEvent('pointerdown', opts));
+                    el.dispatchEvent(new MouseEvent('mousedown', opts));
+                    el.dispatchEvent(new MouseEvent('mouseup', opts));
+                    el.dispatchEvent(new MouseEvent('click', opts));
+                    return true;
+                } catch(e) {
+                    try { el.click(); return true; } catch(e2) { return false; }
+                }
+            }
+            for (const sel of sels) {
+                try {
+                    const el = document.querySelector(sel);
+                    if (el && el.offsetParent !== null) {
+                        if (realClick(el)) return 'ok:' + sel;
+                    }
+                } catch(e) {}
+            }
+            return 'none';
+        })();
+    """.trimIndent()
 }

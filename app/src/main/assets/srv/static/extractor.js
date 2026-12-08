@@ -267,7 +267,7 @@ E("exBody").addEventListener("click", e => {
                         source: s.source || "webview",
                         verified: null,
                         ref: s.ref || "",
-                        ua: navigator.userAgent,
+                        ua: s.ua || navigator.userAgent,
                         found_at: Date.now() / 1000 | 0,
                         expires_in: 300
                     };

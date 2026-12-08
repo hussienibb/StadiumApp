@@ -106,7 +106,7 @@ class Bridge(private val a: MainActivity) {
             val extractor = SmartExtractor(
                 context = a,
                 initialUrl = url,
-                maxWait = 90,
+                maxWait = 150,
                 onProgress = { msg ->
                     a.webView.post {
                         try {

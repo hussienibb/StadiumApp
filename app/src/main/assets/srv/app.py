@@ -896,6 +896,80 @@ def _register_live_capture_routes(app):
     app.router.add_post("/api/live-capture/clear", handle_live_capture_clear)
 # --- LIVE_CAPTURE_BRIDGE_END ---
 
+
+# ═══════════════════════════════════════════════════════════════
+# STADIUM-294: Extraction Bridge (Termux ↔ App)
+# ═══════════════════════════════════════════════════════════════
+_IMPORTED_EXTRACTS = {
+    "page": "",
+    "kind": "",
+    "items": [],
+    "created_at": 0.0,
+    "imported_at": 0.0,
+}
+
+async def handle_extract_import(request):
+    """POST from extract_all.py in Termux. Stores in memory."""
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "invalid_json"}, status=400)
+    if not isinstance(data, dict):
+        return web.json_response({"ok": False, "error": "invalid_payload"}, status=400)
+
+    items = data.get("results") or data.get("items") or []
+    if not isinstance(items, list):
+        return web.json_response({"ok": False, "error": "invalid_items"}, status=400)
+
+    # Sanitize items
+    clean = []
+    for it in items[:50]:
+        if not isinstance(it, dict): continue
+        u = str(it.get("url") or "").strip()
+        if not u.startswith(("http://", "https://", "ws://", "wss://")): continue
+        clean.append({
+            "url": u,
+            "kind": str(it.get("kind") or "hls")[:10],
+            "quality": str(it.get("quality") or "")[:30],
+            "source": str(it.get("source") or "termux")[:30],
+            "ref": str(it.get("ref") or "")[:500],
+            "ua": str(it.get("ua") or "")[:500],
+            "verified": it.get("verified") if isinstance(it.get("verified"), bool) else None,
+            "expires_in": int(it.get("expires_in") or 3600),
+            "found_at": float(it.get("found_at") or time.time()),
+        })
+
+    async with _LIVE_CAPTURE_LOCK:
+        _IMPORTED_EXTRACTS["page"] = str(data.get("page") or "")[:500]
+        _IMPORTED_EXTRACTS["kind"] = str(data.get("kind") or "auto")[:20]
+        _IMPORTED_EXTRACTS["items"] = clean
+        _IMPORTED_EXTRACTS["imported_at"] = time.time()
+
+    diag_bus.log("import_extract", page=_IMPORTED_EXTRACTS["page"], count=len(clean), kind=_IMPORTED_EXTRACTS["kind"])
+    return web.json_response({"ok": True, "count": len(clean), "page": _IMPORTED_EXTRACTS["page"]})
+
+async def handle_extract_imported(request):
+    """GET from app — returns current imported extraction."""
+    age = round(time.time() - _IMPORTED_EXTRACTS["imported_at"], 1) if _IMPORTED_EXTRACTS["imported_at"] else None
+    return web.json_response({
+        "ok": True,
+        "page": _IMPORTED_EXTRACTS["page"],
+        "kind": _IMPORTED_EXTRACTS["kind"],
+        "count": len(_IMPORTED_EXTRACTS["items"]),
+        "age_sec": age,
+        "items": _IMPORTED_EXTRACTS["items"],
+    }, headers={"Cache-Control": "no-store"})
+
+async def handle_extract_imported_clear(request):
+    """POST from script — clears previous state before new extraction."""
+    async with _LIVE_CAPTURE_LOCK:
+        _IMPORTED_EXTRACTS["page"] = ""
+        _IMPORTED_EXTRACTS["kind"] = ""
+        _IMPORTED_EXTRACTS["items"] = []
+        _IMPORTED_EXTRACTS["created_at"] = time.time()
+        _IMPORTED_EXTRACTS["imported_at"] = 0.0
+    return web.json_response({"ok": True, "cleared": True})
+
 def _diag_extra():  # --- DIAG_BUS_273 ---
     age = round(time.time() - _LIVE_CAPTURE_META['updated_at'], 1) if _LIVE_CAPTURE_META.get('updated_at') else None
     return {
@@ -927,6 +1001,9 @@ def create_app():
     app.router.add_static("/static/", STATIC_DIR)
     app.router.add_post("/api/subtitle/auto", subtitle_auto_handler)
     _register_live_capture_routes(app)
+    app.router.add_post("/api/extract/import", handle_extract_import)
+    app.router.add_get("/api/extract/imported", handle_extract_imported)
+    app.router.add_post("/api/extract/imported/clear", handle_extract_imported_clear)
     register_android_api(app)
     diag_bus.register(app, extra=_diag_extra)  # --- DIAG_BUS_273 ---
     return app

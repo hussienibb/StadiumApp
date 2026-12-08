@@ -287,6 +287,98 @@ E("exBody").addEventListener("click", e => {
     }
 })();
 
+
+// ═══ STADIUM-294: Import from Termux ═══
+(function () {
+    "use strict";
+    try {
+        if (typeof E !== "function" || typeof modal === "undefined" || !modal) return;
+        const row2 = modal.querySelector(".exin-row2");
+        if (!row2) return;
+
+        const importBtn = document.createElement("button");
+        importBtn.id = "exImport";
+        importBtn.className = "btn";
+        importBtn.style.cssText = "background:linear-gradient(135deg,#10b981,#065f46);color:#fff;border:0;margin-top:6px;width:100%;";
+        importBtn.innerHTML = "📥 جلب من Termux <span id='exImportBadge' style='display:none;background:#fff;color:#065f46;border-radius:99px;padding:1px 7px;font-size:11px;margin-inline-start:6px;font-weight:800;'>0</span>";
+        row2.after(importBtn);
+
+        // Update badge on modal open
+        async function refreshBadge() {
+            try {
+                const r = await fetch("/api/extract/imported", { cache: "no-store" });
+                const d = await r.json();
+                const badge = E("exImportBadge");
+                if (badge) {
+                    if (d && d.count > 0) {
+                        badge.textContent = d.count;
+                        badge.style.display = "inline-block";
+                    } else {
+                        badge.style.display = "none";
+                    }
+                }
+            } catch (e) {}
+        }
+        refreshBadge();
+        // Refresh on open
+        const _origOpen = openM;
+        window.__exRefreshBadge = refreshBadge;
+
+        // Poll badge every 5s while modal open
+        setInterval(() => {
+            if (modal.classList.contains("on")) refreshBadge();
+        }, 5000);
+
+        importBtn.onclick = async function () {
+            try {
+                const r = await fetch("/api/extract/imported", { cache: "no-store" });
+                const d = await r.json();
+                if (!d || !d.ok) throw new Error("رد غير صالح");
+                const items = d.items || [];
+                if (!items.length) {
+                    show('<div class="exn">لا توجد نتائج مستوردة بعد.</div><div class="exn" style="text-align:right;font-size:12px;line-height:1.9;">' +
+                        '📋 <b>الخطوات:</b><br>' +
+                        '1. اذهب إلى Termux<br>' +
+                        '2. شغّل: <code style="background:#000;padding:2px 6px;border-radius:4px;">~/extract_all.py</code><br>' +
+                        '3. الصق رابط الصفحة عند الطلب<br>' +
+                        '4. انتظر 60-120 ثانية<br>' +
+                        '5. ارجع هنا واضغط "📥" مرة أخرى' +
+                        '</div>');
+                    return;
+                }
+                // Convert to results format
+                results = items.map(function (s) {
+                    return {
+                        url: s.url,
+                        kind: s.kind || "hls",
+                        quality: s.quality || "",
+                        source: s.source || "termux",
+                        verified: s.verified,
+                        ref: s.ref || "",
+                        ua: s.ua || navigator.userAgent,
+                        found_at: s.found_at || (Date.now() / 1000 | 0),
+                        expires_in: s.expires_in || 3600,
+                        depth: 0
+                    };
+                });
+                const ago = d.age_sec != null ? ` (قبل ${Math.round(d.age_sec)}ث)` : "";
+                const host = (function(){ try { return new URL(d.page).hostname; } catch(e) { return d.page || "?"; } })();
+                const header = '<div class="exl" style="background:linear-gradient(135deg,#065f46,#10b981);color:#fff;padding:8px 12px;border-radius:10px;font-weight:800;">' +
+                    '✅ ' + results.length + ' رابط من Termux' + ago +
+                    '<div style="font-size:11px;opacity:.9;margin-top:2px;">من: ' + X(host) + ' · نوع: ' + X(d.kind || "auto") + '</div>' +
+                    '</div>';
+                show(header + results.map(card).join(""));
+                if (typeof toast === "function") toast("تم جلب " + results.length + " رابط", "ok");
+            } catch (e) {
+                show('<div class="exn err">تعذر الجلب: ' + X(e.message || e) + '</div>' +
+                     '<div class="exn" style="font-size:12px;">تأكد أن خادم التطبيق يعمل (الشاشة الرئيسية).</div>');
+            }
+        };
+    } catch (e) {
+        console.warn("[STADIUM-294] import button setup failed:", e);
+    }
+})();
+
 })();
 
 // --- SURGICAL_GUARD_STATIC_EXTRACTOR ---

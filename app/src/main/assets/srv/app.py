@@ -191,6 +191,47 @@ except NotImplementedError:
     pass
 
 
+# --- STADIUM-295 helpers ---
+_KA_HOSTS = ("ttvnw.net", "livekooravip.com", "siiir.online", "live--koora.com") + tuple(
+    x.strip().lower() for x in os.environ.get("STADIUM_KA_HOSTS", "").split(",") if x.strip()
+)
+_PL_LOG_T = {}
+_EXTINF_RE = re.compile(r"#EXTINF:([0-9.]+)")
+_TD_RE = re.compile(r"#EXT-X-TARGETDURATION:(\d+)")
+
+
+def _is_ka_host(url):
+    try:
+        host = up.urlparse(url).netloc.lower()
+    except Exception:
+        return False
+    return any(k in host for k in _KA_HOSTS)
+
+
+def _live_playlist_fix(text, url):
+    """قياس نافذة القائمة الحيّة + خفض TARGETDURATION المبالغ فيه."""
+    try:
+        if "#EXT-X-ENDLIST" in text or "#EXTINF" not in text:
+            return text
+        durs = [float(x) for x in _EXTINF_RE.findall(text)]
+        if not durs:
+            return text
+        mx, win = max(durs), sum(durs)
+        m = _TD_RE.search(text)
+        td = int(m.group(1)) if m else 0
+        host = up.urlparse(url).netloc.lower()
+        now = time.time()
+        if now - _PL_LOG_T.get(host, 0) > 15:
+            _PL_LOG_T[host] = now
+            diag_bus.log("hls_pl", url=url, n=len(durs), win_s=round(win, 1), td=td, max_seg_s=round(mx, 2))
+        want = max(1, int(mx + 0.999))
+        if m and td >= 2 * want and os.environ.get("STADIUM_NO_TDFIX") != "1":
+            text = _TD_RE.sub("#EXT-X-TARGETDURATION:%d" % want, text, count=1)
+    except Exception:
+        pass
+    return text
+
+
 async def handle_hls(request):
     q = request.query
     url = q.get("u", "")
@@ -211,7 +252,7 @@ async def handle_hls(request):
         h = {
             "User-Agent": ("VLC/3.0.20" if "/live/" in url and "VLC" in ua else ua),
             "Accept": "*/*",
-            "Connection": "keep-alive" if "/live/" in url else "close",
+            "Connection": "keep-alive" if ("/live/" in url or _is_ka_host(url)) else "close",
         }
 
     if ref:
@@ -222,6 +263,11 @@ async def handle_hls(request):
         p_url = up.urlparse(url)
         h["Origin"] = f"{p_url.scheme}://{p_url.netloc}"
         h["Referer"] = f"{p_url.scheme}://{p_url.netloc}/"
+
+    # STADIUM-295: CDN سيري بلا Referer → 403
+    if not ref and "livekooravip.com" in url:
+        h.setdefault("Referer", "https://912acsss8af382.siiir.online/")
+        h.setdefault("Origin", "https://912acsss8af382.siiir.online")
 
     if "live--koora.com" in url:
         match_id = ""
@@ -238,10 +284,15 @@ async def handle_hls(request):
     if "Range" in request.headers:
         h["Range"] = request.headers["Range"]
 
-    session = request.app["s_live"] if "/live/" in url else request.app["s"]
+    session = request.app["s_live"] if ("/live/" in url or _is_ka_host(url)) else request.app["s"]
     hls_ctx = _HLS_SSL_CTX
     try:
-        resp = await session.get(url, headers=h, ssl=hls_ctx)
+        try:
+            resp = await session.get(url, headers=h, ssl=hls_ctx)
+        except (aiohttp.ServerDisconnectedError, aiohttp.ClientOSError):
+            if not _is_ka_host(url):
+                raise
+            resp = await session.get(url, headers=h, ssl=hls_ctx)
 
         is_xtream = "/movie/" in url or "/series/" in url or "player_api.php" in url
         if resp.status in (401, 403, 404) and not is_xtream:
@@ -279,6 +330,7 @@ async def handle_hls(request):
                 if os.environ.get("KOORA_NOCLEAN") != "1":
                     text = clean_koora_manifest(text, str(resp.url).split("?")[0], str(resp.url))
 
+            text = _live_playlist_fix(text, url)
             return web.Response(
                 text=rewrite(text, str(resp.url), ref, ua),
                 content_type="application/vnd.apple.mpegurl",
@@ -710,6 +762,7 @@ _LIVE_CAPTURE_META = {
     "media_seq": 0,
 }
 _LIVE_SEGMENT_TTL = 180.0
+_LIVE_PLAYLIST_TTL = 600.0
 
 
 def _stream_fingerprint(u: str) -> str:
@@ -793,12 +846,43 @@ async def handle_live_capture_push(request):
         diag_bus.log("push_bad", why="invalid_url", origin=req_origin, url=seg_url)
         return web.json_response({"ok": False, "error": "invalid_url"}, status=400, headers=hdrs)
 
-    try:
-        dur = float(data.get("dur") or 4.0)
-        if not (0.2 <= dur <= 30.0):
-            dur = 4.0
-    except Exception:
-        dur = 4.0
+    # STADIUM-295: m3u8 المُلتقَط هو مصدر البث الحقيقي — لا يصح اعتباره مقطعاً
+    _kind = str(data.get("kind") or "").lower()
+    if _kind == "playlist" or re.search(r"\.m3u8(?:[?#]|$)", seg_url, re.I):
+        _pn = time.time()
+        async with _LIVE_CAPTURE_LOCK:
+            _pl = _LIVE_CAPTURE_META.get("playlist") or {}
+            if _pl.get("url") != seg_url:
+                _LIVE_CAPTURE_SEGS.clear()
+                _LIVE_CAPTURE_META["media_seq"] = 0
+            _LIVE_CAPTURE_META["playlist"] = {"url": seg_url, "ts": _pn}
+            for _src in ("origin", "referer", "ua"):
+                _v = str(data.get(_src) or "").strip()
+                if _v and (_src == "ua" or _v.startswith(("http://", "https://"))):
+                    _LIVE_CAPTURE_META[_src] = _v
+            _LIVE_CAPTURE_META["updated_at"] = _pn
+        diag_bus.log("push", mode="playlist", url=seg_url, origin=req_origin, has_ref=bool(data.get("referer")))
+        return web.json_response(
+            {"ok": True, "mode": "playlist", "playlist_url": "/api/live-capture/live.m3u8"},
+            headers=hdrs,
+        )
+
+    # STADIUM-295: المدة من زمن وصول المقاطع (لا 4s ثابتة) إلا إن أرسل العميل dur_exact
+    _t = time.time()
+    _last = float(_LIVE_CAPTURE_META.get("last_seg_ts") or 0.0)
+    _ema = float(_LIVE_CAPTURE_META.get("dur_ema") or 0.0)
+    dur = 0.0
+    if data.get("dur_exact"):
+        try:
+            dur = float(data.get("dur") or 0.0)
+        except Exception:
+            dur = 0.0
+    if not (0.2 <= dur <= 30.0):
+        _gap = _t - _last if _last else 0.0
+        dur = _gap if 0.4 <= _gap <= 10.0 else (_ema or 2.0)
+        if _ema:
+            dur = 0.7 * _ema + 0.3 * dur
+    dur = round(dur, 3)
 
     now = time.time()
     fp = _stream_fingerprint(seg_url)
@@ -828,6 +912,8 @@ async def handle_live_capture_push(request):
         _LIVE_CAPTURE_META["stream_key"] = fp
         _LIVE_CAPTURE_META["media_seq"] = int(_LIVE_CAPTURE_META.get("media_seq", 0)) + 1
         _LIVE_CAPTURE_META["updated_at"] = now
+        _LIVE_CAPTURE_META["last_seg_ts"] = now
+        _LIVE_CAPTURE_META["dur_ema"] = dur
 
         origin = str(data.get("origin") or "").strip()
         referer = str(data.get("referer") or "").strip()
@@ -854,6 +940,17 @@ async def handle_live_capture_push(request):
 
 
 async def handle_live_capture_playlist(request):
+    # STADIUM-295: إن التُقط m3u8 → مرّره عبر /hls
+    _pl = _LIVE_CAPTURE_META.get("playlist") or {}
+    if _pl.get("url") and (time.time() - float(_pl.get("ts") or 0)) < _LIVE_PLAYLIST_TTL:
+        _q = {"u": _pl["url"]}
+        _ref = _LIVE_CAPTURE_META.get("referer") or _LIVE_CAPTURE_META.get("origin") or ""
+        _ua = _LIVE_CAPTURE_META.get("ua") or ""
+        if _ref:
+            _q["ref"] = _ref
+        if _ua:
+            _q["ua"] = _ua
+        raise web.HTTPFound("/hls?" + up.urlencode(_q))
     body = _build_dynamic_m3u8(request)
     return web.Response(
         text=body,
@@ -874,6 +971,7 @@ async def handle_live_capture_status(request):
                 "last_update_sec_ago": age,
                 "has_origin": bool(_LIVE_CAPTURE_META.get("origin")),
                 "stream_key": _LIVE_CAPTURE_META.get("stream_key") or "",
+                "mode": "playlist" if (_LIVE_CAPTURE_META.get("playlist") or {}).get("url") else "segments",
                 "playlist_url": "/api/live-capture/live.m3u8",
             },
             headers=CORS,
@@ -885,6 +983,9 @@ async def handle_live_capture_clear(request):
         _LIVE_CAPTURE_SEGS.clear()
         _LIVE_CAPTURE_META["media_seq"] = 0
         _LIVE_CAPTURE_META["updated_at"] = 0.0
+        _LIVE_CAPTURE_META["playlist"] = None
+        _LIVE_CAPTURE_META["last_seg_ts"] = 0.0
+        _LIVE_CAPTURE_META["dur_ema"] = 0.0
     return web.json_response({"ok": True, "cleared": True}, headers=CORS)
 
 

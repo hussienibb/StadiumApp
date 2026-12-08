@@ -41,13 +41,12 @@ class SmartExtractor(
         // STADIUM-293: Comprehensive media URL detection
         private val MEDIA_REGEX = Regex(
             "(?i)(" +
-                "\\.(?:m3u8|mp4|ts|m4s|flv|mpd)(?:[?#&]|$)" +
+                "\\.(?:m3u8|mp4|ts|m4s|flv|mpd)(?:[?#&]|\\z)" +
                 "|/v1/segment/" +
                 "|_hlv" +
                 "|(?:/hls/|/live/|/stream/|/chunk/|/playlist/)[^\\s]*\\.(?:m3u8|ts|m4s)" +
                 "|m3u8" +
-                "|^wss?://"
-            )
+                "|^wss?://)"
         )
 
         private val DEFAULT_UA =
@@ -354,19 +353,19 @@ class SmartExtractor(
         return ""
     }
 
-    private fun parseScan(result: String?, pageUrl: String): Pair<Int, Int> {
-        if (result.isNullOrBlank()) return Pair(0, 0)
+    private fun parseScan(result: String?, pageUrl: String): Pair<List<String>, Int> {
+        if (result.isNullOrBlank()) return Pair(emptyList<String>(), 0)
         try {
             val inner = (org.json.JSONTokener(result).nextValue() as? String) ?: result
             val obj = JSONObject(inner)
 
             val iframeArr = obj.optJSONArray("iframes") ?: JSONArray()
-            var addedIframes = 0
+            val newIframes = mutableListOf<String>()
             for (i in 0 until iframeArr.length()) {
                 val u = iframeArr.optString(i, "")
                 if (u.isNotBlank() && u !in visitedIframes) {
                     visitedIframes.add(u)
-                    addedIframes++
+                    newIframes.add(u)
                 }
             }
 
@@ -386,10 +385,10 @@ class SmartExtractor(
                 }
             }
 
-            return Pair(addedIframes, 0)
+            return Pair(newIframes, 0)
         } catch (t: Throwable) {
             Log.w(TAG, "parseScan: ${t.message}")
-            return Pair(0, 0)
+            return Pair(emptyList<String>(), 0)
         }
     }
 

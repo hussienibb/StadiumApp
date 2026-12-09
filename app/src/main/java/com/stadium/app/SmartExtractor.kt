@@ -42,7 +42,6 @@ class SmartExtractor(
         private val MEDIA_REGEX = Regex(
             "(?i)(" +
                 "\\.(?:m3u8|mp4|ts|m4s|flv|mpd)(?:[?#&]|\\z)" +
-                "|/v1/segment/" +
                 "|_hlv" +
                 "|(?:/hls/|/live/|/stream/|/chunk/|/playlist/)[^\\s]*\\.(?:m3u8|ts|m4s)" +
                 "|m3u8" +
@@ -444,7 +443,6 @@ class SmartExtractor(
             u.contains(".mpd") -> "mpd"
             u.contains(".m4s") -> "ts"
             u.contains(".ts") -> "ts"
-            u.contains("/v1/segment/") -> "ts"
             u.contains("_hlv") -> "hls"
             u.contains("m3u8") -> "hls"
             else -> "hls"

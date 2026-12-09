@@ -1,5 +1,23 @@
 (() => {
 const E = id => document.getElementById(id);
+
+function _q305(L){
+  var f = (L || []).filter(function(r){
+    return (r.url || "").indexOf("/v1/segment/") < 0;
+  });
+  function sc(r){
+    var u = (r.url || "").toLowerCase();
+    if (/_uhd|_4k/.test(u)) return 100;
+    if (/_hd/.test(u)) return 90;
+    if (/_hlv/.test(u)) return 80;
+    if (/_sd/.test(u)) return 60;
+    if (r.kind === "hls") return 50;
+    if (r.kind === "ts") return 10;
+    return 20;
+  }
+  return f.sort(function(a,b){ return sc(b) - sc(a); });
+}
+
 const X = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 if (!E("goBtn") || !E("pageUrl")) return;
 const KIND = {hls: "HLS", flv: "FLV", ts: "TS", mp4: "MP4", wss: "WSS"};
@@ -131,6 +149,7 @@ async function run() {
     if (ctl !== my) return;
     
     results = d.results || [];
+  results = _q305(results);
 window.__stadiumCandidates = results.slice(); window.__stadiumCandIdx = -1;
     if (results.length) {
       show(`<div class="exl">${results.length} رابط · ${d.took}ث</div>` + results.map(card).join(""));
@@ -364,6 +383,7 @@ const dur = (duration / 1000).toFixed(1);
                         depth: 0
                     };
                 });
+  results = _q305(results);
                 window.__stadiumCandidates = results.slice(); window.__stadiumCandIdx = -1;
 const ago = d.age_sec != null ? ` (قبل ${Math.round(d.age_sec)}ث)` : "";
                 const host = (function(){ try { return new URL(d.page).hostname; } catch(e) { return d.page || "?"; } })();

@@ -8,7 +8,7 @@ function cidx(){ return window.__stadiumCandIdx==null?-1:window.__stadiumCandIdx
 function tryNext(why){
   var L=cand(); if(L.length<2) return false;
   var now=Date.now();
-  if(now-lastSwitch<20000 || switches>=3) return false;
+  if(now-lastSwitch<20000 || switches>=2) return false;
   var cur=cidx();
   for(var step=1; step<L.length; step++){
     var j=(cur+step)%L.length, r=L[j];
@@ -63,7 +63,7 @@ document.addEventListener("waiting",function(e){
     var d=Date.now()-waitT0, h=window.hls;
     if(d>4000 && h && h.media===v && isFinite(h.liveSyncPosition)){
       var gap=h.liveSyncPosition-v.currentTime;
-      if(gap>8){
+      if(gap>20){
         try{
           v.currentTime=h.liveSyncPosition;
           if(window.toast) window.toast("⏩ قفز لحافة البث","ok");
@@ -71,7 +71,7 @@ document.addEventListener("waiting",function(e){
       }
     }
     waitT0=0;
-  },4200);
+  },9000);
 },true);
 document.addEventListener("playing",function(){ waitT0=0; },true);
 })();

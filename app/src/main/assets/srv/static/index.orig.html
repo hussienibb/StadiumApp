@@ -789,7 +789,8 @@ function addQuality(a,L){
   L.forEach((l,i)=>sel.push({html:l.height?l.height+"p":Math.round((l.bitrate||0)/1000)+"kbps",value:i}));
   a.setting.add({name:"quality",html:"الجودة",tooltip:"تلقائي",selector:sel,onSelect(it){if(hls)hls.currentLevel=it.value;return it.html}})}
  catch(e){}}
-function startHls(v,url,a,p,my){
+\1\n function startHls(v,url,a,p,my){
+if(/livekooravip|siiir|live--koora/i.test(url)){p=PP.stable;}
  if(!window.Hls)return fail("مكتبة HLS لم تُحمَّل.");
  if(!Hls.isSupported()){
   if(v.canPlayType("application/vnd.apple.mpegurl")){v.src=url;kick(v);return}
@@ -805,7 +806,8 @@ function startHls(v,url,a,p,my){
  if(cap)Object.assign(cfg,{maxBufferLength:20,maxMaxBufferLength:40,abrEwmaDefaultEstimate:500000});
  // لقاح #227: saver480 — مخزن صغير + توفير أقصى
  if(p&&p.hlsMaxBuf)Object.assign(cfg,{maxBufferLength:p.hlsMaxBuf,maxMaxBufferLength:p.hlsMaxBuf*2,backBufferLength:p.backBuf||10,abrEwmaDefaultEstimate:400000,capLevelToPlayerSize:false});
- const h=new Hls(cfg);hls=h;
+ if(/livekooravip|siiir/i.test(url)){cfg.abrEwmaDefaultEstimate=4000000;} /*305F*/
+const h=new Hls(cfg);hls=h;
  let net=0,med=0,lastMed=0,wd=null,curCodec="",rescues=0,lastRec=0;
  const banned=new Set();
  const alive=()=>hls===h&&(typeof seq==="undefined"||my===undefined||my===seq);
@@ -1200,7 +1202,7 @@ setInterval(window.__idxSyncGlobals, 500);
   const TARGET_API = "${location.origin}/api/live-capture/push";
   const seen = new Set();
   let lastPush = 0;
-  const isSeg = (u) => typeof u === "string" && /^https?:\/\//i.test(u) && (/\/v1\/segment\//i.test(u) || /\.(?:ts|m4s|mp4)(?:[?#&]|$)/i.test(u));
+  const isSeg = (u) => typeof u === "string" && /^https?:\\/\\//i.test(u) && (/\\.(?:ts|m4s|mp4)(?:[?#&]|$)/i.test(u));
   const pushSeg = (u) => {
     if (!isSeg(u) || seen.has(u)) return;
     seen.add(u);

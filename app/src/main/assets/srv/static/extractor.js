@@ -131,6 +131,7 @@ async function run() {
     if (ctl !== my) return;
     
     results = d.results || [];
+window.__stadiumCandidates = results.slice(); window.__stadiumCandIdx = -1;
     if (results.length) {
       show(`<div class="exl">${results.length} رابط · ${d.took}ث</div>` + results.map(card).join(""));
     } else {
@@ -146,6 +147,7 @@ async function run() {
 }
 
 function playItem(r, i) {
+window.__stadiumCandIdx = i;
   // لقاح #80: التحقق من انتهاء صلاحية التوكن (خاصة روابط koora)
   const age = (Date.now() / 1000) - (r.found_at || 0);
   if (r.expires_in && age > r.expires_in) {
@@ -273,7 +275,8 @@ E("exBody").addEventListener("click", e => {
                     };
                 });
 
-                const dur = (duration / 1000).toFixed(1);
+                window.__stadiumCandidates = results.slice(); window.__stadiumCandIdx = -1;
+const dur = (duration / 1000).toFixed(1);
                 const info = iframes.length
                     ? (iframes.length + " iframe · " + dur + "ث")
                     : (dur + "ث");
@@ -361,7 +364,8 @@ E("exBody").addEventListener("click", e => {
                         depth: 0
                     };
                 });
-                const ago = d.age_sec != null ? ` (قبل ${Math.round(d.age_sec)}ث)` : "";
+                window.__stadiumCandidates = results.slice(); window.__stadiumCandIdx = -1;
+const ago = d.age_sec != null ? ` (قبل ${Math.round(d.age_sec)}ث)` : "";
                 const host = (function(){ try { return new URL(d.page).hostname; } catch(e) { return d.page || "?"; } })();
                 const header = '<div class="exl" style="background:linear-gradient(135deg,#065f46,#10b981);color:#fff;padding:8px 12px;border-radius:10px;font-weight:800;">' +
                     '✅ ' + results.length + ' رابط من Termux' + ago +

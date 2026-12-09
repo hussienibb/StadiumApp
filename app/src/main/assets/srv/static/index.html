@@ -1036,7 +1036,7 @@ async function loadStream(){
     k = {type: "hls"};
   } else if (/\.(mp4|mkv|avi|mov|m4v|webm|flv|ts)(\?|&|$)/i.test(input)) {
     k = {type: "mp4"};
-  } else if (input.includes("live--koora.com")) {
+  } else if (input.includes("live--koora.com") || input.includes("livekooravip.com") || input.includes("siiir.online")) {
     k = {type: "hls"}; // لقاح #97: تخطي الفحص لروابط Koora لتجنب 403
   } else {
     k = await sniff(url);
@@ -1072,6 +1072,7 @@ if(last)connect(last);
 <script src="/static/player-pro.js?v=321"></script>
 <script src="/static/seek-fx.js?v=1"></script>
 <script src="/static/audio-guard.js?v=304"></script>
+<script src="/static/auto-failover.js?v=1"></script>
 <script src="/static/subtitle-manager.js?v=8"></script>
 <script src="/static/subtitle-auto-patch.js?v=7"></script>
 

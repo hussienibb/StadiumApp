@@ -296,6 +296,12 @@ async def handle_hls(request):
         else:
             h["Referer"] = "https://n2.sirftv.com/"
 
+    # STADIUM-304: siiir CDN expects player Origin/Referer, not match-page
+    if "livekooravip.com" in url or "siiir.online" in url:
+        _m304 = re.search(r"(?:match|m)=(\d+)", ref or "")
+        _s304 = os.environ.get("STADIUM_SIIIR_ORIGIN", "https://912acsss8af382.siiir.online")
+        h["Origin"] = _s304
+        h["Referer"] = _s304 + "/playerv5.php" + (("?match=" + _m304.group(1)) if _m304 else "")
     if "Range" in request.headers:
         h["Range"] = request.headers["Range"]
 
@@ -313,6 +319,10 @@ async def handle_hls(request):
         if resp.status in (401, 403, 404) and not is_xtream:
             # لقاح #252c: Chrome/137 (يطابق ما يرسله المتصفح)
             h["User-Agent"] = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36"
+            if _is_ka_host(url) and ref and "siiir.online" in h.get("Origin",""):
+                _pr = up.urlparse(ref)
+                h["Origin"] = f"{_pr.scheme}://{_pr.netloc}"
+                h["Referer"] = ref
             resp.release()
             resp = await session.get(url, headers=h, ssl=hls_ctx)
             # حفظ UA الناجح للنطاق

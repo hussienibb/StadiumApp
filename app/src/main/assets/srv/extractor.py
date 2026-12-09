@@ -45,8 +45,18 @@ def _qnum(q):
 def safe_url(u):
     p = up.urlparse(u)
     if p.scheme not in ("http", "https") or not p.hostname: return False
-    try: infos = socket.getaddrinfo(p.hostname, None)
-    except OSError: return False
+    # STADIUM-304: DNS fail-open (DoH) BUT reject literal private IPs
+    try:
+        infos = socket.getaddrinfo(p.hostname, None)
+    except OSError:
+        try:
+            _lit = ipaddress.ip_address(p.hostname)
+            if (_lit.is_loopback or _lit.is_private or _lit.is_link_local or
+                _lit.is_unspecified or _lit.is_multicast or _lit.is_reserved):
+                return False
+        except ValueError:
+            pass  # hostname (not literal IP) → let DoH resolve
+        return True
     for i in infos:
         ip = ipaddress.ip_address(i[4][0].split("%")[0])
         if ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved: return False

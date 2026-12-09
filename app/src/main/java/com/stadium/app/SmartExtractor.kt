@@ -469,6 +469,7 @@ class SmartExtractor(
             try {
                 webView?.stopLoading()
                 webView?.loadUrl("about:blank")
+                webView?.clearHistory()  // STADIUM-302
                 webView?.removeAllViews()
                 webView?.destroy()
             } catch (_: Throwable) {}

@@ -19,6 +19,7 @@ from aiohttp import WSMsgType, web
 from android_api import register as register_android_api
 import diag_bus  # --- DIAG_BUS_273 ---
 from extractor import register as register_extractor
+from extractor import safe_url as _safe_url_sync  # STADIUM-300
 from iptv_fix import fetch_with_fallback, handle_playlist, parse_m3u
 from koora_clean import clean_koora_manifest, describe_playlist, seg_kind
 from remux import register as register_remux
@@ -180,6 +181,10 @@ def _cached_ua(url, fallback):
 def _save_ua(url, ua):
     host = up.urlparse(url).netloc.lower()
     if host and ua:
+        # STADIUM-301: prune cache
+        if len(_DOMAIN_UA_CACHE) > 200:
+            for _k in list(_DOMAIN_UA_CACHE.keys())[:100]:
+                _DOMAIN_UA_CACHE.pop(_k, None)
         _DOMAIN_UA_CACHE[host] = (time.time(), ua)
 
 _HLS_SSL_CTX = ssl.create_default_context()

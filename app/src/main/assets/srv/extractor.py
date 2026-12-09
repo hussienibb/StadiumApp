@@ -49,7 +49,7 @@ def safe_url(u):
     except OSError: return False
     for i in infos:
         ip = ipaddress.ip_address(i[4][0].split("%")[0])
-        if ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast: return False
+        if ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved: return False
     return True
 
 def norm(t):

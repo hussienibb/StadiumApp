@@ -242,6 +242,16 @@ async def handle_hls(request):
     url = q.get("u", "")
     if not url.startswith(("http://", "https://")):
         return web.Response(status=400, text="bad url", headers=CORS)
+    if url.startswith(("http://127.0.0.1:8000/", "http://localhost:8000/")):
+        pass  # STADIUM-300: allow self-reference for Live Capture
+    else:
+        try:
+            _ok300 = await asyncio.get_running_loop().run_in_executor(None, _safe_url_sync, url)
+        except Exception:
+            _ok300 = False
+        if not _ok300:
+            diag_bus.log("hls_blocked", url=url, reason="ssrf")
+            return web.Response(status=403, text="blocked url", headers=CORS)
 
     ua = q.get("ua", "VLC/3.0.20 LibVLC/3.0.20")
     if not ua:

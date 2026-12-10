@@ -10,3 +10,4 @@ __pycache__/
 tools/.backup/
 *.bak_*
 *.jks.b64
+.patch310_backup_*

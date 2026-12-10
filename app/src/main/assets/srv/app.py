@@ -308,6 +308,17 @@ async def handle_hls(request):
     if "Range" in request.headers:
         h["Range"] = request.headers["Range"]
 
+    # STADIUM-310: VOD Pipe — وصلة واحدة + قراءة مسبقة للأفلام
+    if vod_engine.is_movie_file(url):
+        try:
+            _pipe = await vod_engine.handle(request, url, h, request.app["s_live"], _HLS_SSL_CTX, q.get("pp", "stable"), CORS)
+        except DISCONNECT:
+            raise
+        except Exception as _e310:
+            diag_bus.log("vod_pipe_err", url=url, err=type(_e310).__name__)
+            _pipe = None
+        if _pipe is not None:
+            return _pipe
     session = request.app["s_live"] if ("/live/" in url or _is_ka_host(url) or vod_engine.is_vod(url)) else request.app["s"]
     if vod_engine.is_xtream_vod(url):
         await vod_engine.handoff(url)  # STADIUM-309: Xtream max_conn=1 — أغلق البث القديم لنفس الملف فوراً

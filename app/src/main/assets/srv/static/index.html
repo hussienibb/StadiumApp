@@ -308,8 +308,8 @@ const colOf=s=>COL[[...String(s)].reduce((a,c)=>a+c.charCodeAt(0),0)%COL.length]
 
 const stage=$("stage"),ph=$("ph"),phT=$("phT"),ovT=$("ovT"),tTitle=$("tTitle"),list=$("list"),sp=$("sp"),fab=$("fab"),sheet=$("sheet"),pn=$("pn");
 const LIM=500;
-const PP={fast:{buf:30,sync:3,cap:1080,start:-1},stable:{buf:60,sync:6,cap:1080,start:-1},saver:{buf:60,sync:6,cap:480,start:0,hlsMaxBuf:60,backBuf:30},saver480:{buf:30,sync:4,cap:480,start:0,hlsMaxBuf:30,backBuf:15}};
-const PPH={fast:"بداية أسرع ومخزن أصغر. جودة اقتصادية حتى 1080p.",stable:"مخزن أكبر وأمان أعلى. جودة اقتصادية حتى 1080p. الأنسب للهاتف.",saver:"حدّ أقصى 480p وبداية بأخفض جودة لتوفير الباقة. الأفلام ذات الملف الواحد لا تتغير دقتها: يُضبط التحميل المسبق فقط."};
+const PP={fast:{buf:30,sync:3,cap:720,start:-1},stable:{buf:60,sync:6,cap:720,start:-1},saver:{buf:60,sync:6,cap:480,start:0,hlsMaxBuf:60,backBuf:30},saver480:{buf:30,sync:4,cap:480,start:0,hlsMaxBuf:30,backBuf:15}};
+const PPH={fast:"بداية أسرع ومخزن متوسط. جودة اقتصادية حتى 720p.",stable:"مخزن أكبر وأمان أعلى. جودة اقتصادية حتى 720p. الأنسب للهاتف.",saver:"حدّ أقصى 480p للبثوث متعددة الجودات. الأفلام ذات الملف الواحد لا تتغير دقتها، فيُقلَّص التحميل المسبق لتوفير الباقة."};
 const I18N={"Play":"تشغيل","Pause":"إيقاف مؤقت","Volume":"الصوت","Mute":"كتم","Setting":"الإعدادات","Fullscreen":"ملء الشاشة","Exit Fullscreen":"خروج من ملء الشاشة","Web Fullscreen":"ملء الصفحة","Exit Web Fullscreen":"خروج من ملء الصفحة","Picture in Picture":"صورة داخل صورة","Aspect Ratio":"نسبة العرض","Default":"افتراضي","Play Speed":"سرعة التشغيل","Normal":"عادي","Lock":"قفل","Unlock":"فتح","Quality":"الجودة"};
 const MPCFG={enableWorker:false,enableStashBuffer:true,stashInitialSize:512*1024,liveBufferLatencyChasing:false,autoCleanupSourceBuffer:true,autoCleanupMaxBackwardDuration:40,autoCleanupMinBackwardDuration:20,lazyLoad:false};
 
@@ -782,12 +782,15 @@ function hlsCfg(p){
   manifestLoadingTimeOut:25000,manifestLoadingMaxRetry:4,manifestLoadingRetryDelay:1500,
   levelLoadingTimeOut:25000,levelLoadingMaxRetry:5,levelLoadingRetryDelay:1500,
   fragLoadingTimeOut:40000,fragLoadingMaxRetry:16,fragLoadingRetryDelay:1500}}
-function addQuality(a,L){
+function addQuality(a,L,cap){
  try{a.setting.remove("quality")}catch(e){}
  try{
   const sel=[{html:"تلقائي",value:-1,default:true}];
-  L.forEach((l,i)=>sel.push({html:l.height?l.height+"p":Math.round((l.bitrate||0)/1000)+"kbps",value:i}));
-  a.setting.add({name:"quality",html:"الجودة",tooltip:"تلقائي",selector:sel,onSelect(it){if(hls)hls.currentLevel=it.value;return it.html}})}
+  const room=!!cap&&L.some(x=>x.height>0&&x.height<=cap);
+  L.forEach((l,i)=>{
+   if(room&&l.height>cap)return;
+   sel.push({html:l.height?l.height+"p":Math.round((l.bitrate||0)/1000)+"kbps",value:i})});
+  a.setting.add({name:"quality",html:"الجودة"+(room?" (حتى "+cap+"p)":""),tooltip:"تلقائي",selector:sel,onSelect(it){if(hls)hls.currentLevel=it.value;return it.html}})}
  catch(e){}}
 function startHls(v,url,a,p,my){
 if(/livekooravip|siiir|live--koora/i.test(url)){p=PP.stable;}
@@ -803,11 +806,15 @@ if(/livekooravip|siiir|live--koora/i.test(url)){p=PP.stable;}
   manifestLoadingTimeOut:15000,levelLoadingTimeOut:15000,levelLoadingMaxRetry:4,
   maxBufferHole:1.5,nudgeMaxRetry:5,backBufferLength: (navigator.deviceMemory || 4) < 4 ? 45 : 90
  });
- if(cap&&cap<=720)Object.assign(cfg,{maxBufferLength:20,maxMaxBufferLength:40,abrEwmaDefaultEstimate:500000});
+ if(cap&&cap<=720)Object.assign(cfg,{abrEwmaDefaultEstimate:cap<=480?500000:1200000});
  // لقاح #227: saver480 — مخزن صغير + توفير أقصى
  if(p&&p.hlsMaxBuf)Object.assign(cfg,{maxBufferLength:p.hlsMaxBuf,maxMaxBufferLength:p.hlsMaxBuf*2,backBufferLength:p.backBuf||10,abrEwmaDefaultEstimate:400000,capLevelToPlayerSize:false});
  if(/livekooravip|siiir/i.test(url)){cfg.abrEwmaDefaultEstimate=4000000;} /*305F*/
 const h=new Hls(cfg);hls=h;
+ h.on(Hls.Events.LEVEL_SWITCHING,(ev,d)=>{try{
+  if(!cap||!d)return;const L=h.levels||[],l=L[d.level];
+  if(l&&l.height>cap&&L.some(x=>x.height>0&&x.height<=cap)){const i=bestIdx(L);if(i>=0&&i!==d.level)h.nextLevel=i}
+ }catch(e){}});
  let net=0,med=0,lastMed=0,wd=null,curCodec="",rescues=0,lastRec=0;
  const banned=new Set();
  const alive=()=>hls===h&&(typeof seq==="undefined"||my===undefined||my===seq);
@@ -929,7 +936,7 @@ const h=new Hls(cfg);hls=h;
   if((L.length>1||hasBad())&&!configure())
    return fail(L.some(l=>HEVC.test(vc(l)))?HEVC_MSG:"لا توجد جودة متوافقة مع جهازك.");
   h.startLoad(/\/remux\/[0-9a-f]{16}\/index\.m3u8\?vod=1/.test(url)?0:-1);kick(v);
-  if(h.levels.length>1)addQuality(a,h.levels);
+  if(h.levels.length>1)addQuality(a,h.levels,cap);
   watchdog();
  });
  h.on(Hls.Events.BUFFER_CODECS,(e,d)=>{

@@ -1,9 +1,9 @@
 /* ===== STADIUM Settings: ثيمات + لوحة الإعدادات ===== */
 :root{--sub-scale:1}
-html[data-theme="sport"]{--bg:#060307;--ln:#2d1219;--r:#e11d2e;--r2:#ff4d5e;--rd:#8a0c19;--tx:#f7eeee;--mut:#a38a8e}
-html[data-theme="night"]{--bg:#05080f;--ln:#16233a;--r:#3b82f6;--r2:#7db0ff;--rd:#1e3a8a;--tx:#e8eefb;--mut:#8a9ab5}
-html[data-theme="light"]{--bg:#f4f1ee;--ln:#ddd5d0;--r:#d1172a;--r2:#e8465a;--rd:#9c0f1e;--tx:#1d1416;--mut:#6d5c60;--gl:rgba(0,0,0,.05)}
-html[data-theme="green"]{--bg:#030a06;--ln:#12301f;--r:#16a34a;--r2:#4ade80;--rd:#14532d;--tx:#eaf7ee;--mut:#86a894}
+html[data-theme="sport"]{--bg:#060307;--ln:#2d1219;--r:#e11d2e;--r2:#ff4d5e;--rd:#8a0c19;--tx:#f7eeee;--mut:#a38a8e;--accent:#e11d2e;--accent2:#ff4d5e;--accent-rgb:225,29,46;--line:#2d1219;--text:#f7eeee;--muted:#a38a8e}
+html[data-theme="night"]{--bg:#05080f;--ln:#16233a;--r:#3b82f6;--r2:#7db0ff;--rd:#1e3a8a;--tx:#e8eefb;--mut:#8a9ab5;--accent:#3b82f6;--accent2:#7db0ff;--accent-rgb:59,130,246;--line:#16233a;--text:#e8eefb;--muted:#8a9ab5}
+html[data-theme="light"]{--bg:#f4f1ee;--ln:#ddd5d0;--r:#d1172a;--r2:#e8465a;--rd:#9c0f1e;--tx:#1d1416;--mut:#6d5c60;--gl:rgba(0,0,0,.05);--accent:#d1172a;--accent2:#e8465a;--accent-rgb:209,23,42;--line:#ddd5d0;--text:#1d1416;--muted:#6d5c60}
+html[data-theme="green"]{--bg:#030a06;--ln:#12301f;--r:#16a34a;--r2:#4ade80;--rd:#14532d;--tx:#eaf7ee;--mut:#86a894;--accent:#16a34a;--accent2:#4ade80;--accent-rgb:22,163,74;--line:#12301f;--text:#eaf7ee;--muted:#86a894}
 html[data-theme="light"] body{background:var(--bg)!important}
 html[data-theme="night"] body{background:radial-gradient(800px 460px at 90% -10%,#0d2147,transparent 62%),var(--bg)!important}
 html[data-theme="green"] body{background:radial-gradient(800px 460px at 90% -10%,#0b3a1e,transparent 62%),var(--bg)!important}

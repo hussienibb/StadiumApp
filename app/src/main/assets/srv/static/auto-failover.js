@@ -13,6 +13,7 @@ function tryNext(why){
   for(var step=1; step<L.length; step++){
     var j=(cur+step)%L.length, r=L[j];
     if(!r||!r.url||r.kind==="wss") continue;
+if(r.verified===false && L.length>2) continue;
     if(cur>=0 && r.url===L[cur].url) continue;
     lastSwitch=now; switches++; window.__stadiumCandIdx=j;
     var inp=document.getElementById("pageUrl"), ua=document.getElementById("uaIn"), rf=document.getElementById("refIn");

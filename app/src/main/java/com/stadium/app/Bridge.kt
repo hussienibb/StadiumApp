@@ -146,6 +146,8 @@ class Bridge(private val a: MainActivity) {
             so.put("kind", st.kind)
             so.put("source", st.source)
             so.put("ref", st.ref)
+            so.put("ua", st.ua)
+            so.put("origin", st.origin)
             sa.put(so)
         }
         o.put("streams", sa)

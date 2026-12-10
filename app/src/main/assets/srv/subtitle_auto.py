@@ -582,7 +582,7 @@ async def subtitle_auto_handler(request):
         duration_sec = 0.0
 
     if not moviehash and stream_url:
-        computed = await compute_oshash_from_url(stream_url)
+        computed = await compute_oshash_from_url(stream_url) if not re.search(r'/(movie|series|live)/|player_api|:\d+/', stream_url) else None
         if computed:
             moviehash = computed
             payload["moviehash"] = computed

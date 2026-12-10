@@ -26,6 +26,8 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.media3.common.util.UnstableApi
 import org.json.JSONObject
 
@@ -41,6 +43,10 @@ class NativePlayerActivity : AppCompatActivity() {
     private var retries = 0
     private lateinit var url: String
     private val settings by lazy { Prefs.obj(this) }
+private var pendingSub: String? = null
+private val subPick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    pendingSub = uri?.toString(); rebuildWithSub()
+}
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -57,11 +63,28 @@ class NativePlayerActivity : AppCompatActivity() {
         }
         root.addView(view, FrameLayout.LayoutParams(-1, -1))
         root.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 48 })
+val resize = TextView(this).apply { text = "⛶"; setTextColor(Color.WHITE); setBackgroundColor(0x99000000.toInt()); setPadding(30,10,30,10); textSize = 16f; gravity = Gravity.CENTER }
+root.addView(resize, FrameLayout.LayoutParams(-2,-2, Gravity.TOP or Gravity.END).apply { topMargin = 48; marginEnd = 130 })
+resize.setOnClickListener {
+    view.resizeMode = when (view.resizeMode) {
+        AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+    }
+}
+val cc = TextView(this).apply { text = "CC"; setTextColor(Color.WHITE); setBackgroundColor(0x99000000.toInt()); setPadding(24,10,24,10); textSize = 13f; gravity = Gravity.CENTER }
+root.addView(cc, FrameLayout.LayoutParams(-2,-2, Gravity.TOP or Gravity.END).apply { topMargin = 48; marginEnd = 40 })
+cc.setOnClickListener { subPick.launch(arrayOf("text/plain", "application/x-subrip", "*/*")) }
         setContentView(root)
         hideBars()
 
         url = intent.getStringExtra("url").orEmpty()
         if (url.isBlank()) { finish(); return }
+// STADIUM-308: containers native cannot handle
+if (url.startsWith("ws://") || url.startsWith("wss://") || url.contains(".flv")) {
+    android.widget.Toast.makeText(this, "هذا النوع (FLV/WS) يعمل في المشغل الاحترافي فقط", android.widget.Toast.LENGTH_LONG).show()
+    finish(); return
+}
         view.subtitleView?.let { styleSubtitles(it) }
         addOnPictureInPictureModeChangedListener { info -> view.useController = !info.isInPictureInPictureMode }
         buildPlayer()
@@ -175,7 +198,19 @@ class NativePlayerActivity : AppCompatActivity() {
         sv.setBottomPaddingFraction((s.optInt("bottom", 8) / 100f).coerceIn(0f, 0.4f))
     }
 
-    private fun show(t: String, sticky: Boolean = false) { status.text = t; status.visibility = View.VISIBLE
+    private fun rebuildWithSub() {
+    val p = player ?: return
+    val mi = p.currentMediaItem ?: return
+    val u = pendingSub ?: return
+    val pos = p.currentPosition
+    val b = mi.buildUpon()
+    b.setSubtitleConfigurations(listOf(
+        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(u))
+            .setMimeType(if (u.contains(".vtt", true)) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP)
+            .setLanguage("ar").setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
+    p.setMediaItem(b.build()); p.prepare(); p.seekTo(pos); p.playWhenReady = true
+}
+private fun show(t: String, sticky: Boolean = false) { status.text = t; status.visibility = View.VISIBLE
         if (!sticky) status.removeCallbacks(hide).also { status.postDelayed(hide, 6000) } }
     private val hide = Runnable { status.visibility = View.GONE }
     private fun hideStatus() { status.visibility = View.GONE }

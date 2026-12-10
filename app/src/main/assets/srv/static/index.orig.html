@@ -789,7 +789,7 @@ function addQuality(a,L){
   L.forEach((l,i)=>sel.push({html:l.height?l.height+"p":Math.round((l.bitrate||0)/1000)+"kbps",value:i}));
   a.setting.add({name:"quality",html:"الجودة",tooltip:"تلقائي",selector:sel,onSelect(it){if(hls)hls.currentLevel=it.value;return it.html}})}
  catch(e){}}
-\1\n function startHls(v,url,a,p,my){
+function startHls(v,url,a,p,my){
 if(/livekooravip|siiir|live--koora/i.test(url)){p=PP.stable;}
  if(!window.Hls)return fail("مكتبة HLS لم تُحمَّل.");
  if(!Hls.isSupported()){

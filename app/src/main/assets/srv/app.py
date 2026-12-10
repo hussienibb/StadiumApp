@@ -674,7 +674,7 @@ async def handle_extract_smart(request):
                         out = b""
                     _pr = inproc.partial_payload(out, page, request.headers.get("User-Agent", ""), t0, parse_extractor_output)
                     if _pr: return web.json_response(_pr)
-                    return web.json_response({"error": "انتهت المهلة (130 ثانية)"}, status=504)
+                    return web.json_response({"error": "انتهت المهلة (160 ثانية)"}, status=504)
             except Exception as e:
                 return web.json_response({"error": str(e)}, status=500)
 

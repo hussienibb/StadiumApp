@@ -18,6 +18,7 @@ from aiohttp import WSMsgType, web
 
 from android_api import register as register_android_api
 import diag_bus  # --- DIAG_BUS_273 ---
+import vod_engine  # STADIUM-309
 from extractor import register as register_extractor
 from extractor import safe_url as _safe_url_sync  # STADIUM-300
 from iptv_fix import fetch_with_fallback, handle_playlist, parse_m3u
@@ -267,7 +268,7 @@ async def handle_hls(request):
         h = {
             "User-Agent": ("VLC/3.0.20" if "/live/" in url and "VLC" in ua else ua),
             "Accept": "*/*",
-            "Connection": "keep-alive" if ("/live/" in url or _is_ka_host(url)) else "close",
+            "Connection": "keep-alive" if ("/live/" in url or _is_ka_host(url) or vod_engine.is_vod(url)) else "close",
         }
 
     if ref:
@@ -302,16 +303,20 @@ async def handle_hls(request):
         _s304 = os.environ.get("STADIUM_SIIIR_ORIGIN", "https://912acsss8af382.siiir.online")
         h["Origin"] = _s304
         h["Referer"] = _s304 + "/playerv5.php" + (("?match=" + _m304.group(1)) if _m304 else "")
+    if vod_engine.is_vod(url):
+        h["Accept-Encoding"] = "identity"  # STADIUM-309: ملفات الأفلام بلا ضغط
     if "Range" in request.headers:
         h["Range"] = request.headers["Range"]
 
-    session = request.app["s_live"] if ("/live/" in url or _is_ka_host(url)) else request.app["s"]
+    session = request.app["s_live"] if ("/live/" in url or _is_ka_host(url) or vod_engine.is_vod(url)) else request.app["s"]
+    if vod_engine.is_xtream_vod(url):
+        await vod_engine.handoff(url)  # STADIUM-309: Xtream max_conn=1 — أغلق البث القديم لنفس الملف فوراً
     hls_ctx = _HLS_SSL_CTX
     try:
         try:
             resp = await session.get(url, headers=h, ssl=hls_ctx)
         except (aiohttp.ServerDisconnectedError, aiohttp.ClientOSError):
-            if not _is_ka_host(url):
+            if not (_is_ka_host(url) or vod_engine.is_vod(url)):
                 raise
             resp = await session.get(url, headers=h, ssl=hls_ctx)
 
@@ -369,6 +374,13 @@ async def handle_hls(request):
         if "Content-Length" in resp.headers:
             out.headers["Content-Length"] = resp.headers["Content-Length"]
 
+        if vod_engine.is_vod(url) and resp.status in (200, 206):  # STADIUM-309
+            async def _vod_reopen(rng):
+                _hh = dict(h)
+                _hh["Range"] = rng
+                return await session.get(url, headers=_hh, ssl=hls_ctx)
+            vod_engine.prep_headers(out, resp, url)
+            return await vod_engine.serve(request, out, resp, head, url, q.get("pp", "stable"), _vod_reopen)
         return await pipe_upstream(request, out, resp, head)
 
 
@@ -511,6 +523,7 @@ async def on_start(app):
         timeout=aiohttp.ClientTimeout(total=None, connect=10, sock_read=30),
         connector=aiohttp.TCPConnector(limit=10, ssl=False, force_close=False, resolver=resolver),
         cookie_jar=jar,
+        read_bufsize=2**20,  # STADIUM-309
     )
     global _RTSP_SEM
     _RTSP_SEM = asyncio.Semaphore(2)
@@ -1132,6 +1145,7 @@ def create_app():
     app.router.add_post("/api/extract/imported/clear", handle_extract_imported_clear)
     register_android_api(app)
     diag_bus.register(app, extra=_diag_extra)  # --- DIAG_BUS_273 ---
+    vod_engine.register(app)  # STADIUM-309
     return app
 
 

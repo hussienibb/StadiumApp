@@ -326,6 +326,7 @@ async def handle_hls(request):
     if vod_engine.is_xtream_vod(url):
         await vod_engine.handoff(url)  # STADIUM-309: Xtream max_conn=1 — أغلق البث القديم لنفس الملف فوراً
     hls_ctx = _HLS_SSL_CTX
+    _t0 = time.time()  # STADIUM-315
     try:
         try:
             resp = await session.get(url, headers=h, ssl=hls_ctx)
@@ -352,6 +353,7 @@ async def handle_hls(request):
         diag_bus.log("hls_err", url=url, err=type(e).__name__, has_ref=bool(ref))
         return web.Response(status=502, text=f"upstream: {e}", headers=CORS)
 
+    _ttfb = time.time() - _t0
     if resp.status >= 400 or ".m3u8" in url:
         diag_bus.log("hls", status=resp.status, url=url, has_ref=bool(ref), ref_url=ref,
                      ua=h.get("User-Agent", "")[:24], m3u8=(".m3u8" in url))
@@ -394,8 +396,12 @@ async def handle_hls(request):
                 _hh["Range"] = rng
                 return await session.get(url, headers=_hh, ssl=hls_ctx)
             vod_engine.prep_headers(out, resp, url)
-            return await vod_engine.serve(request, out, resp, head, url, q.get("pp", "stable"), _vod_reopen)
-        return await pipe_upstream(request, out, resp, head)
+            _r = await vod_engine.serve(request, out, resp, head, url, q.get("pp", "stable"), _vod_reopen)
+        else:
+            _r = await pipe_upstream(request, out, resp, head)
+        diag_bus.log("hls_seg", url=url, status=resp.status, ttfb=round(_ttfb, 2), secs=round(time.time() - _t0, 2),
+                     kb=(resp.content_length or 0) // 1024, ka=(session is request.app["s_live"]))
+        return _r
 
 
 async def handle_rtsp_proxy(request):

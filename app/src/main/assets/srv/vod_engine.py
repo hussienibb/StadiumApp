@@ -73,10 +73,10 @@ CH = 131072
 FWD = 2 << 20
 SIDE_MAX = 24 << 20
 PROFILES = {
-    "fast":     {"lead": 28 << 20, "back": 6 << 20},
-    "stable":   {"lead": 64 << 20, "back": 10 << 20},
-    "saver":    {"lead": 20 << 20, "back": 4 << 20},
-    "saver480": {"lead": 20 << 20, "back": 4 << 20},
+    "fast":     {"lead": 20 << 20, "back": 6 << 20},
+    "stable":   {"lead": 32 << 20, "back": 8 << 20},
+    "saver":    {"lead": 12 << 20, "back": 4 << 20},
+    "saver480": {"lead": 12 << 20, "back": 4 << 20},
 }
 SESS = {}
 _REAPER = {"task": None}
@@ -97,6 +97,7 @@ class _Sess:
         self.base = self.end = 0
         self.side = {}
         self.readers = {}
+        self.seen = {}  # STADIUM-314
         self._rid = 0
         self._w = []
         self.gen = 0
@@ -133,7 +134,10 @@ class _Sess:
             pass
 
     def _minpos(self):
-        return min(self.readers.values()) if self.readers else self.lastpos
+        now = time.time()
+        live = [p for r, p in self.readers.items()
+                if self.base <= p <= self.end + FWD and now - self.seen.get(r, 0) < 6]
+        return min(live) if live else self.lastpos
 
     def _full(self):
         return self.end - self._minpos() >= self.lead
@@ -185,6 +189,7 @@ class _Sess:
     async def restart(self, at):
         async with self.lock:
             await self.stop()
+            await asyncio.sleep(0.35)
             self.offs, self.chunks = [], []
             self.base = self.end = self.lastpos = at
             self._start(at)
@@ -203,6 +208,8 @@ class _Sess:
                     self.up_done = done = True
                     self._notify()
                     return
+                if st in (403, 408, 429, 458, 500, 502, 503, 509):
+                    raise ConnectionError("busy %d" % st)
                 if st not in (200, 206):
                     self.up_err = st
                     self.ready.set()
@@ -251,7 +258,7 @@ class _Sess:
                 if gen != self.gen:
                     return
                 tries += 1
-                if tries > 4:
+                if tries > 8:
                     self.up_err = e
                     self.ready.set()
                     self._notify()
@@ -317,6 +324,7 @@ class _Sess:
     async def read(self, request, rid, pos, last):
         t0 = time.time()
         while True:
+            self.seen[rid] = time.time()
             if self.base <= pos < self.end:
                 i = bisect_right(self.offs, pos) - 1
                 c = self.chunks[i]
@@ -368,6 +376,11 @@ async def _evict_others(key):
         SESS.pop(k, None)
     if settled:
         await asyncio.sleep(0.3)
+
+
+async def release_all():
+    if SESS:
+        await _evict_others(None)
 
 
 async def handle(request, url, hdrs, session, ssl_ctx, pp, cors):
@@ -450,6 +463,7 @@ async def handle(request, url, hdrs, session, ssl_ctx, pp, cors):
         pass
     finally:
         sess.readers.pop(rid, None)
+        sess.seen.pop(rid, None)
         sess.last = time.time()
         sess._notify()
     return out

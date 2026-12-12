@@ -308,6 +308,9 @@ async def handle_hls(request):
     if "Range" in request.headers:
         h["Range"] = request.headers["Range"]
 
+    if "/live/" in url:
+        await vod_engine.release_all()  # STADIUM-314
+
     # STADIUM-310: VOD Pipe — وصلة واحدة + قراءة مسبقة للأفلام
     if vod_engine.is_movie_file(url):
         try:

@@ -776,7 +776,7 @@ function hlsCfg(p){
   maxBufferSize: lowMem ? 30*1000*1000 : 60*1000*1000,
   maxBufferHole:1.5,nudgeOffset:.1,nudgeMaxRetry:12,
   liveSyncDurationCount:p.sync,capLevelToPlayerSize:true,startLevel:p.start,
-  abrEwmaDefaultEstimate:(p.cap&&p.cap<=720)?500000:2000000,abrBandWidthFactor:.7,abrBandWidthUpFactor:.4,
+  abrEwmaDefaultEstimate:(p.cap&&p.cap<=480)?500000:4000000,abrBandWidthFactor:(p.cap<=480)?.7:.8,abrBandWidthUpFactor:(p.cap<=480)?.4:.7,
   abrEwmaFastLive:6,abrEwmaSlowLive:16,abrEwmaFastVoD:6,abrEwmaSlowVoD:12,abrMaxWithRealBitrate:true,
   startPrefetch:true,startFragPrefetch:true,
   manifestLoadingTimeOut:25000,manifestLoadingMaxRetry:4,manifestLoadingRetryDelay:1500,
@@ -790,7 +790,7 @@ function addQuality(a,L){
   a.setting.add({name:"quality",html:"الجودة",tooltip:"تلقائي",selector:sel,onSelect(it){if(hls)hls.currentLevel=it.value;return it.html}})}
  catch(e){}}
 function startHls(v,url,a,p,my){
-if(/livekooravip|siiir|live--koora/i.test(url)){p=PP.stable;}
+if(/livekooravip|siiir|live--koora/i.test(url)&&!(p&&p.cap<=480)){p=PP.stable;}
  if(!window.Hls)return fail("مكتبة HLS لم تُحمَّل.");
  if(!Hls.isSupported()){
   if(v.canPlayType("application/vnd.apple.mpegurl")){v.src=url;kick(v);return}
@@ -806,7 +806,7 @@ if(/livekooravip|siiir|live--koora/i.test(url)){p=PP.stable;}
  if(cap&&cap<=720)Object.assign(cfg,{maxBufferLength:20,maxMaxBufferLength:40,abrEwmaDefaultEstimate:500000});
  // لقاح #227: saver480 — مخزن صغير + توفير أقصى
  if(p&&p.hlsMaxBuf)Object.assign(cfg,{maxBufferLength:p.hlsMaxBuf,maxMaxBufferLength:p.hlsMaxBuf*2,backBufferLength:p.backBuf||10,abrEwmaDefaultEstimate:400000,capLevelToPlayerSize:false});
- if(/livekooravip|siiir/i.test(url)){cfg.abrEwmaDefaultEstimate=4000000;} /*305F*/
+ if(/livekooravip|siiir/i.test(url)&&!(p&&p.cap<=480)){cfg.abrEwmaDefaultEstimate=4000000;} /*305F*/
 const h=new Hls(cfg);hls=h;
  let net=0,med=0,lastMed=0,wd=null,curCodec="",rescues=0,lastRec=0;
  const banned=new Set();

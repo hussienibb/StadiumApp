@@ -1,3 +1,4 @@
+/* STADIUM-311 */
 (function () {
     "use strict";
     /* subtitle-auto-patch.js v7 — جلب تلقائي بمطابقة أدق + زر «ترجمة أخرى».
@@ -105,12 +106,12 @@
             const overlay = document.createElement("div");
             overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:#000c;display:flex;align-items:center;justify-content:center;";
             const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-            overlay.innerHTML = '<div style="width:90%;max-width:400px;background:#1a0a10;border:1px solid #2d1219;border-radius:16px;padding:20px;direction:rtl;">' +
+            overlay.innerHTML = '<div style="width:90%;max-width:400px;background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:20px;direction:rtl;">' +
                 '<div style="font-weight:800;margin-bottom:12px;color:#fff;">' + title + '</div>' +
-                '<input id="_subInputModal" style="width:100%;padding:12px;border-radius:10px;border:1px solid #2d1219;background:#12070b;color:#fff;font-size:14px;outline:none;box-sizing:border-box;" value="' + esc(defaultValue) + '">' +
+                '<input id="_subInputModal" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--ln);background:var(--in);color:#fff;font-size:14px;outline:none;box-sizing:border-box;" value="' + esc(defaultValue) + '">' +
                 '<div style="display:flex;gap:8px;margin-top:14px;">' +
-                '<button id="_subOk" style="flex:1;padding:10px;border-radius:10px;border:0;background:linear-gradient(135deg,#e11d2e,#8a0c19);color:#fff;font-weight:800;cursor:pointer;">بحث</button>' +
-                '<button id="_subCancel" style="padding:10px 16px;border-radius:10px;border:1px solid #2d1219;background:rgba(255,255,255,.07);color:#a38a8e;font-weight:700;cursor:pointer;">إلغاء</button>' +
+                '<button id="_subOk" style="flex:1;padding:10px;border-radius:10px;border:0;background:linear-gradient(135deg,var(--r),var(--rd));color:#fff;font-weight:800;cursor:pointer;">بحث</button>' +
+                '<button id="_subCancel" style="padding:10px 16px;border-radius:10px;border:1px solid var(--ln);background:rgba(255,255,255,.07);color:var(--mut);font-weight:700;cursor:pointer;">إلغاء</button>' +
                 '</div></div>';
             document.body.appendChild(overlay);
             const inp = overlay.querySelector("#_subInputModal");
@@ -134,7 +135,7 @@
         if (!row) return;
         const b = document.createElement("button");
         b.id = "btnAutoSub"; b.type = "button"; b.className = "b";
-        b.style.cssText = "background:linear-gradient(135deg,#2563eb,#1e3a8a);border-color:transparent;font-weight:800;margin-inline-start:8px;";
+        b.style.cssText = "background:linear-gradient(135deg,var(--r2),var(--rd));border-color:transparent;font-weight:800;margin-inline-start:8px;";
         b.textContent = "🔍 جلب تلقائي";
         b.onclick = () => fetchAuto(false);
         row.appendChild(b);

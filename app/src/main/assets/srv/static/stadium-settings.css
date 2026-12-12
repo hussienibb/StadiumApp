@@ -1,83 +1,119 @@
-/* ===== STADIUM Settings: ثيمات + لوحة الإعدادات ===== */
-:root{--sub-scale:1}
-html[data-theme="sport"]{--bg:#060307;--ln:#2d1219;--r:#e11d2e;--r2:#ff4d5e;--rd:#8a0c19;--tx:#f7eeee;--mut:#a38a8e;--accent:#e11d2e;--accent2:#ff4d5e;--accent-rgb:225,29,46;--line:#2d1219;--text:#f7eeee;--muted:#a38a8e}
-html[data-theme="night"]{--bg:#05080f;--ln:#16233a;--r:#3b82f6;--r2:#7db0ff;--rd:#1e3a8a;--tx:#e8eefb;--mut:#8a9ab5;--accent:#3b82f6;--accent2:#7db0ff;--accent-rgb:59,130,246;--line:#16233a;--text:#e8eefb;--muted:#8a9ab5}
-html[data-theme="light"]{--bg:#f4f1ee;--ln:#ddd5d0;--r:#d1172a;--r2:#e8465a;--rd:#9c0f1e;--tx:#1d1416;--mut:#6d5c60;--gl:rgba(0,0,0,.05);--accent:#d1172a;--accent2:#e8465a;--accent-rgb:209,23,42;--line:#ddd5d0;--text:#1d1416;--muted:#6d5c60}
-html[data-theme="green"]{--bg:#030a06;--ln:#12301f;--r:#16a34a;--r2:#4ade80;--rd:#14532d;--tx:#eaf7ee;--mut:#86a894;--accent:#16a34a;--accent2:#4ade80;--accent-rgb:22,163,74;--line:#12301f;--text:#eaf7ee;--muted:#86a894}
-html[data-theme="light"] body{background:var(--bg)!important}
-html[data-theme="night"] body{background:radial-gradient(800px 460px at 90% -10%,#0d2147,transparent 62%),var(--bg)!important}
-html[data-theme="green"] body{background:radial-gradient(800px 460px at 90% -10%,#0b3a1e,transparent 62%),var(--bg)!important}
+/* ===== STADIUM-311: Unified theme system (single source of truth) =====
+   كل لون/ظل في الواجهة = متغيّر من هنا. لا hex صريح في index/js.
+   الثيم يُطبَّق عبر <html data-theme="sport|night|light|green">.
+   القاعدة: عدّل قيم الثيم هنا فقط. لا تُعِد تعريف --r/--rd في أي مكان آخر. */
+
+/* ---------- 1) رموز الثيمات (سطح + لون مميّز + ظلال) ---------- */
+:root,
+html[data-theme="sport"]{
+  color-scheme:dark;
+  --bg:#060307; --card:#1a0a10; --card2:#1c0b11; --in:#12070b;
+  --panel1:#17080d; --panel2:#0b0407; --nav:rgba(10,4,8,.93);
+  --ln:#2d1219; --tx:#f7eeee; --mut:#a38a8e;
+  --r:#e11d2e; --r2:#ff4d5e; --rd:#8a0c19; --accent-rgb:225,29,46;
+  --gl:rgba(255,255,255,.055);
+  --glow1:#4d0b16; --glow2:#2b060b; --ph1:#5a0b18; --ph2:#12040a; --av-dark:#2a0508;
+  --sh-lg:0 14px 40px rgba(0,0,0,.8); --sh-sm:0 6px 18px rgba(0,0,0,.6);
+  --bad:#f87171; --bad-tx:#ffb3bb; --warn-tx:#ffb86b; --ok:#2ee59d;
+}
+html[data-theme="night"]{
+  color-scheme:dark;
+  --bg:#05080f; --card:#0d1626; --card2:#101c30; --in:#0a111f;
+  --panel1:#0f1a2e; --panel2:#070c16; --nav:rgba(5,8,15,.93);
+  --ln:#16233a; --tx:#e8eefb; --mut:#8a9ab5;
+  --r:#3b82f6; --r2:#7db0ff; --rd:#1e3a8a; --accent-rgb:59,130,246;
+  --gl:rgba(255,255,255,.055);
+  --glow1:#0d2147; --glow2:#07142c; --ph1:#0f2a5c; --ph2:#050a14; --av-dark:#06122b;
+  --sh-lg:0 14px 40px rgba(0,0,0,.8); --sh-sm:0 6px 18px rgba(0,0,0,.6);
+  --bad:#f87171; --bad-tx:#ffb3bb; --warn-tx:#ffb86b; --ok:#2ee59d;
+}
+html[data-theme="green"]{
+  color-scheme:dark;
+  --bg:#030a06; --card:#0a1a10; --card2:#0d2216; --in:#07140c;
+  --panel1:#0c1f14; --panel2:#050f09; --nav:rgba(3,10,6,.93);
+  --ln:#12301f; --tx:#eaf7ee; --mut:#86a894;
+  --r:#16a34a; --r2:#4ade80; --rd:#14532d; --accent-rgb:22,163,74;
+  --gl:rgba(255,255,255,.055);
+  --glow1:#0b3a1e; --glow2:#062412; --ph1:#0e4a27; --ph2:#04100a; --av-dark:#03160b;
+  --sh-lg:0 14px 40px rgba(0,0,0,.8); --sh-sm:0 6px 18px rgba(0,0,0,.6);
+  --bad:#f87171; --bad-tx:#ffb3bb; --warn-tx:#ffb86b; --ok:#2ee59d;
+}
+html[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f4f1ee; --card:#ffffff; --card2:#faf6f3; --in:#ffffff;
+  --panel1:#ffffff; --panel2:#f4f1ee; --nav:rgba(255,255,255,.94);
+  --ln:#ddd5d0; --tx:#1d1416; --mut:#6d5c60;
+  --r:#d1172a; --r2:#e8465a; --rd:#9c0f1e; --accent-rgb:209,23,42;
+  --gl:rgba(0,0,0,.05);
+  --glow1:rgba(209,23,42,.10); --glow2:rgba(209,23,42,.05); --ph1:#ffe1e5; --ph2:#f4f1ee; --av-dark:#7a0f1a;
+  --sh-lg:0 10px 28px rgba(60,20,25,.20); --sh-sm:0 4px 14px rgba(60,20,25,.16);
+  --bad:#b91c1c; --bad-tx:#b91c1c; --warn-tx:#b45309; --ok:#0f9d6a;
+}
+
+/* ---------- 2) مشتقّات (تُحسب من رموز الثيم الحالي، لا تُعاد كتابتها في الثيمات) ---------- */
+html{
+  --r-glow:rgba(var(--accent-rgb),.50);
+  --r-shadow:rgba(var(--accent-rgb),.25);
+  /* أسماء بديلة للتوافق مع الشيفرة القديمة (player-pro.js ...) */
+  --accent:var(--r); --accent2:var(--r2); --line:var(--ln); --text:var(--tx); --muted:var(--mut);
+  --sub-scale:1;
+}
+html[data-theme="light"] .btn.g{color:var(--tx)}
+html[data-theme="light"] .cnt.warn{color:var(--warn-tx)}
+html[data-theme="light"] .stage{box-shadow:var(--sh-lg)}
+
+/* ---------- 3) الخلفية لكل ثيم ---------- */
+body{background:radial-gradient(800px 460px at 90% -10%,var(--glow1),transparent 62%),
+ radial-gradient(700px 480px at -10% 5%,var(--glow2),transparent 60%),var(--bg)!important}
 html[data-ui-size="S"] body{font-size:13px}html[data-ui-size="L"] body{font-size:16px}html[data-ui-size="XL"] body{font-size:18px}
 #subov div{font-size:calc(1em*var(--sub-scale))!important}
-#sdm-fab{position:fixed;z-index:300;top:calc(10px + env(safe-area-inset-top,0px));left:10px;width:40px;height:40px;border-radius:50%;border:1px solid var(--ln);background:color-mix(in srgb,var(--bg) 80%,transparent);color:var(--tx);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px)}
+
+/* ---------- 4) لوحة الإعدادات #sdm ---------- */
+#sdm-fab{position:fixed;z-index:300;top:calc(10px + env(safe-area-inset-top,0px));left:10px;width:40px;height:40px;border-radius:50%;border:1px solid var(--ln);background:var(--card);color:var(--tx);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px)}
 #sdm-fab svg{width:22px;height:22px}
 #sdm{position:fixed;inset:0;z-index:900;display:none;background:var(--bg);color:var(--tx);direction:rtl;flex-direction:column;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
 #sdm.on{display:flex}
 #sdm header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;border-bottom:1px solid var(--ln);position:static;background:transparent}
 #sdm header b{flex:1;font-size:18px}
 #sdm .x{border:1px solid var(--ln);background:var(--gl);color:var(--tx);border-radius:12px;width:38px;height:38px;font-size:18px}
-#sdm nav{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--ln);scrollbar-width:none}
+#sdm nav{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--ln);scrollbar-width:none;background:transparent;backdrop-filter:none;border-top:0;padding-bottom:8px}
 #sdm nav button{flex:none;border:1px solid var(--ln);background:var(--gl);color:var(--tx);border-radius:999px;padding:8px 14px;font-size:13px}
 #sdm nav button.on{background:linear-gradient(135deg,var(--r),var(--rd));border-color:transparent;color:#fff}
 #sdm .body{flex:1;overflow:auto;padding:14px 14px calc(30px + env(safe-area-inset-bottom,0px))}
 #sdm .card{border:1px solid var(--ln);background:var(--gl);border-radius:16px;padding:14px;margin-bottom:12px}
 #sdm h4{margin:0 0 10px;font-size:14px;color:var(--r2)}
 #sdm .row{display:flex;align-items:center;gap:10px;margin:10px 0;flex-wrap:wrap}
-#sdm .row>label{flex:1;min-width:120px;font-size:14px}
-#sdm select,#sdm input[type=text],#sdm input[type=number],#sdm input[type=url]{background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:9px;font:inherit;min-width:0}
+#sdm .row>label{flex:1;min-width:120px;font-size:14px;color:var(--tx);margin:0}
+#sdm select,#sdm input[type=text],#sdm input[type=number],#sdm input[type=url]{background:var(--in);color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:9px;font:inherit;min-width:0}
 #sdm input[type=range]{flex:1;min-width:140px;accent-color:var(--r)}
 #sdm input[type=color]{width:42px;height:34px;border:1px solid var(--ln);border-radius:8px;background:none;padding:0}
 #sdm .b{border:1px solid var(--ln);background:var(--gl);color:var(--tx);border-radius:10px;padding:9px 13px;font:inherit}
 #sdm .b.p{background:linear-gradient(135deg,var(--r),var(--rd));border-color:transparent;color:#fff}
-#sdm .b.d{border-color:#7f1d1d;color:#fca5a5}
+#sdm .b.d{border-color:var(--bad);color:var(--bad)}
 #sdm .sw{position:relative;width:46px;height:26px;flex:none}
 #sdm .sw input{opacity:0;position:absolute;inset:0;width:100%;height:100%;margin:0}
 #sdm .sw i{position:absolute;inset:0;border-radius:99px;background:var(--ln);transition:.2s}
-#sdm .sw i:after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+#sdm .sw i:after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:.2s}
 #sdm .sw input:checked+i{background:var(--r)}#sdm .sw input:checked+i:after{right:23px}
 #sdm .themes{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 #sdm .th{border:2px solid var(--ln);border-radius:14px;padding:10px;text-align:center;font-size:13px;background:var(--gl);color:var(--tx)}
-#sdm .th.on{border-color:var(--r)}#sdm .th i{display:block;height:34px;border-radius:8px;margin-bottom:6px}
+#sdm .th.on{border-color:var(--r);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.22)}
+#sdm .th i{display:block;height:34px;border-radius:8px;margin-bottom:6px;border:1px solid var(--ln)}
 #sdm .prev{position:relative;height:150px;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,#2a8f4b 0 33%,#e8e8e8 33% 66%,#173b6b 66%);display:flex;align-items:flex-end;justify-content:center}
 #sdm .prev div{text-align:center;max-width:92%;padding:2px 10px;white-space:pre-wrap;line-height:1.5;direction:rtl}
 #sdm .hint{font-size:12px;color:var(--mut);line-height:1.8}
-#sdm .src{display:flex;align-items:center;gap:8px;border:1px solid var(--ln);border-radius:12px;padding:8px 10px;margin:8px 0;background:var(--bg)}
+#sdm .src{display:flex;align-items:center;gap:8px;border:1px solid var(--ln);border-radius:12px;padding:8px 10px;margin:8px 0;background:var(--in)}
 #sdm .src .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 #sdm .src button{border:0;background:var(--gl);color:var(--tx);border-radius:8px;width:30px;height:30px}
 #sdm .val{min-width:44px;text-align:center;font-size:12px;color:var(--mut)}
 .sdm-native{margin-inline-start:6px}
 
-/* ═══ STADIUM-281: Sport theme (matches index.orig.html) ═══ */
-html[data-theme="sport"] {
-    --bg: #060307;
-    --card: #12070b;
-    --card2: #1c0b11;
-    --line: #2d1219;
-    --text: #f7eeee;
-    --muted: #a38a8e;
-    --warn: #d97706;
-    --bad: #f87171;
+/* ---------- 5) الترجمة ---------- */
+html{
+  --st-sub-scale:1.0;
+  --st-sub-bg:rgba(0,0,0,0.75);
+  --st-sub-font:'Cairo','Noto Naskh Arabic','Droid Arabic Naskh','Noto Sans Arabic',system-ui,sans-serif;
+  --st-sub-weight:700;
+  --st-sub-shadow:0 1px 3px rgba(0,0,0,0.9);
 }
-
-/* ═══ STADIUM-281: Bridge --r/--ln/--tx ← --accent/--line/--text ═══ */
-html[data-theme], html:not([data-theme]) {
-    --ln: var(--line, #2d1219);
-    --tx: var(--text, #f7eeee);
-    --mut: var(--muted, #a38a8e);
-    --r: var(--accent, #e11d2e);
-    --r2: var(--accent2, #ff4d5e);
-    --rd: var(--accent2, #8a0c19);
-    --gl: rgba(var(--accent-rgb, 225, 29, 46), 0.08);
-    --r-glow: rgba(var(--accent-rgb, 225, 29, 46), 0.53);
-    --r-shadow: rgba(var(--accent-rgb, 225, 29, 46), 0.25);
-}
-
-/* ═══ STADIUM-288: Unified subtitle variables ═══ */
-html {
-    --st-sub-scale: 1.0;
-    --st-sub-bg: rgba(0,0,0,0.75);
-    --st-sub-font: 'Cairo', 'Noto Naskh Arabic', 'Droid Arabic Naskh', 'Noto Sans Arabic', system-ui, sans-serif;
-    --st-sub-weight: 700;
-    --st-sub-shadow: 0 1px 3px rgba(0,0,0,0.9);
-}
-#subov { direction: rtl; }
+#subov{direction:rtl}

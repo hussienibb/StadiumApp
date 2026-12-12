@@ -1,3 +1,4 @@
+/* STADIUM-311 */
 (() => {
 const E = id => document.getElementById(id);
 
@@ -32,10 +33,10 @@ const css = document.createElement("style");
 css.textContent = `
 #toast{z-index:400}
 .acts{flex-wrap:wrap}
-#exBtn{flex:1;min-width:158px;white-space:nowrap;background:linear-gradient(135deg,#2a0b12,#12060a);border:1px solid var(--r);box-shadow:0 0 18px #e11d2e30}
+#exBtn{flex:1;min-width:158px;white-space:nowrap;background:linear-gradient(135deg,var(--card2),var(--in));border:1px solid var(--r);box-shadow:0 0 18px rgba(var(--accent-rgb,225,29,46),0.19)}
 #exm{position:fixed;inset:0;z-index:310;background:#000b;display:none;align-items:flex-end}
 #exm.on{display:flex}
-.exp{width:100%;max-width:600px;margin:0 auto;height:min(92vh,760px);display:flex;flex-direction:column;background:linear-gradient(#1a0910,#0a0408);border:1px solid var(--ln);border-radius:24px 24px 0 0;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.exp{width:100%;max-width:600px;margin:0 auto;height:min(92vh,760px);display:flex;flex-direction:column;background:linear-gradient(var(--panel1),var(--panel2));border:1px solid var(--ln);border-radius:24px 24px 0 0;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
 .exh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
 .exh small{display:block;color:var(--mut);font-size:12px;margin-top:3px}
 .exin-row1{display:flex;gap:8px;margin-bottom:8px}
@@ -50,14 +51,14 @@ css.textContent = `
 .exg{font-size:11px;padding:2px 9px;border-radius:99px;border:1px solid var(--ln);color:var(--mut)}
 .exg.q{background:linear-gradient(135deg,var(--r),var(--rd));border-color:transparent;color:#fff}
 .exg.ok{color:var(--ok);border-color:#2ee59d55}
-.exg.bad{color:#ffb3bb;border-color:#e11d2e66}
+.exg.bad{color:var(--bad-tx);border-color:rgba(var(--accent-rgb,225,29,46),0.40)}
 .exu{direction:ltr;text-align:left;font-size:11px;color:var(--mut);margin:9px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .exa{display:flex;gap:8px;margin-top:10px}
 .exa .btn{padding:10px 14px}
 .exa .btn:first-child{flex:1}
 .exw,.exn{text-align:center;color:var(--mut);font-size:13px;line-height:1.8;padding:18px 8px}
 .exw{display:flex;flex-direction:column;align-items:center;gap:12px}
-.exn.err{color:#ffb3bb}
+.exn.err{color:var(--bad-tx)}
 .exn.l{text-align:start}
 .exl{font-size:12px;color:var(--mut);margin:2px 2px 10px}
 .exban{background:rgba(255,184,107,.1);border:1px solid #ffb86b66;color:#ffcf9a;border-radius:12px;padding:10px 12px;font-size:12px;line-height:1.7;margin-bottom:10px}`;
@@ -78,7 +79,7 @@ modal.innerHTML = `
     <button class="ib" id="exPaste" aria-label="لصق" style="flex:none;">📋</button>
   </div>
   <div class="exin-row2">
-    <button class="btn" id="exGo" style="flex:1; background:linear-gradient(135deg,#e11d2e,#8a0c19);color:#fff;border:0;">🔍 فحص ذكي (شامل)</button>
+    <button class="btn" id="exGo" style="flex:1; background:linear-gradient(135deg,var(--r),var(--rd));color:#fff;border:0;">🔍 فحص ذكي (شامل)</button>
   </div>
   <div class="chips" id="exChips"></div>
   <div id="exBody"><div class="exn">الصق رابط الصفحة ثم اضغط «فحص».</div></div>

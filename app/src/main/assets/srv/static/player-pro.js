@@ -1,3 +1,4 @@
+/* STADIUM-311 */
 (() => {
 "use strict";
 const $ = id => document.getElementById(id);
@@ -42,7 +43,7 @@ css.textContent = `
 #stage .spin{width:30px;height:30px;border-width:3px}
 #stage #ovT{font-size:12px;color:#ddd;text-align:center;direction:rtl}
 #stage #ovX{padding:6px 16px;font-size:12px;border-radius:99px}
-#stage .ph{font-size:12px;gap:8px;z-index:100;background:radial-gradient(circle at 50% 40%,#5a0b18,#12040a 70%)}
+#stage .ph{font-size:12px;gap:8px;z-index:100;background:radial-gradient(circle at 50% 40%,var(--ph1),var(--ph2) 70%)}
 #stage .ph .pi{width:48px;height:48px}
 #cpb{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:56px;height:56px;border-radius:50%;border:0;background:rgba(10,3,6,.55);backdrop-filter:blur(6px);color:#fff;display:none;align-items:center;justify-content:center;z-index:95;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 8px 24px #000a}
 #cpb .ic{width:26px;height:26px}

@@ -55,8 +55,9 @@ function applyAll() {
   window.STADIUM_SUB_DELAY = Number(s.delay) || 0;
   // وضع الأداء ← مفاتيح المشغّل الحالية
   const map = { stable: "stable", balanced: "fast", saver: "saver" };
-  try { localStorage.setItem("pp", JSON.stringify(map[S.net.perf] || "stable")); (0, eval)(`if(typeof ppKey!=="undefined"){ppKey=${JSON.stringify(map[S.net.perf] || "stable")};if(typeof paintSaver==="function")paintSaver()}`); } catch (e) {}
+  if (window.__sdmPerf !== S.net.perf) try { window.__sdmPerf = S.net.perf; localStorage.setItem("pp", JSON.stringify(map[S.net.perf] || "stable")); (0, eval)(`if(typeof ppKey!=="undefined"){ppKey=${JSON.stringify(map[S.net.perf] || "stable")};if(typeof paintSaver==="function")paintSaver()}`); } catch (e) {}
   if (NATIVE) { try { NATIVE.keepScreenOn(!!S.screen.keepOn); NATIVE.setOrientation(S.screen.orient); } catch (e) {} }
+  try { window.dispatchEvent(new Event("stadium:settings-changed")); } catch (e) {}
 }
 
 /* ---------- الواجهة ---------- */
@@ -170,6 +171,13 @@ async function fetchCustomSubs() {
 function exportAll() {
   const dump = { app: "stadium", v: 1, settings: S, ls: {} };
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k !== KEY) dump.ls[k] = localStorage.getItem(k); }
+  /* STADIUM-311: لا تُصدِّر كلمات المرور إلا بموافقة صريحة (النسخة تحتوي بيانات اشتراكات) */
+  let keep = true;
+  try { if (/"pass"/.test(dump.ls.profiles || "")) keep = confirm("تضمين كلمات مرور الحسابات في النسخة الاحتياطية؟\nاختر «إلغاء» لإخفائها (ستُدخلها يدويًا بعد الاستعادة)."); } catch (e) {}
+  if (!keep) {
+    try { const P = JSON.parse(dump.ls.profiles); P.forEach(x => { if (x && x.pass) x.pass = ""; }); dump.ls.profiles = JSON.stringify(P); } catch (e) {}
+    ["recents", "favs"].forEach(k => { if (dump.ls[k]) dump.ls[k] = dump.ls[k].replace(/\/(movie|series|live)\/[^\/"]+\/[^\/"]+\//g, (m, t) => "/" + t + "/***/***/"); });
+  }
   const txt = JSON.stringify(dump, null, 1), name = "stadium-backup-" + new Date().toISOString().slice(0, 10) + ".json";
   if (NATIVE) NATIVE.exportText(name, txt);
   else { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "application/json" })); a.download = name; a.click(); }
@@ -177,7 +185,7 @@ function exportAll() {
 function importAll(txt) {
   try { const d = JSON.parse(txt); if (d.app !== "stadium") throw 0;
     S = merge(DEF, d.settings || {}); S.subSources = (d.settings || {}).subSources || []; save();
-    Object.entries(d.ls || {}).forEach(([k, v]) => { try { localStorage.setItem(k, v); } catch (e) {} });
+    Object.entries(d.ls || {}).forEach(([k, v]) => { if (!/^[\w.\-]{1,64}$/.test(k) || typeof v !== "string" || v.length > 3e6) return; try { localStorage.setItem(k, v); } catch (e) {} });
     toast("تمت الاستعادة — سيُعاد التحميل"); setTimeout(() => location.reload(), 900);
   } catch (e) { toast("ملف غير صالح"); }
 }

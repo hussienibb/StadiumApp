@@ -1,3 +1,4 @@
+/* STADIUM-311 */
 /* subtitle-manager.js v1
  * ترجمة يدوية (SRT/VTT من الهاتف أو من رابط) + مسارات الترجمة المدمجة في HLS.
  * ملف مستقل: يرسم الترجمة بنفسه داخل #stage (لا يعتمد على art.subtitle) فلا يمسّ
@@ -99,7 +100,7 @@ css.textContent = `
 #subov{position:absolute;left:4%;right:4%;bottom:14px;z-index:70;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;pointer-events:none;direction:rtl}
 #stage.pp-ui #subov{bottom:58px}
 #subov div{max-width:100%;padding:2px 10px;border-radius:6px;background:var(--st-sub-bg,rgba(0,0,0,.55));color:#fff;font-family:var(--st-sub-font,"Cairo","Noto Naskh Arabic",system-ui,sans-serif);font-weight:700;line-height:1.5;text-shadow:0 1px 3px #000;white-space:pre-wrap;unicode-bidi:plaintext}
-#subm{position:fixed;left:0;right:0;bottom:0;z-index:400;display:none;max-height:82vh;overflow:auto;padding:14px;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(#17080d,#0b0407);border-top:1px solid var(--ln,#2d1219);border-radius:20px 20px 0 0;color:#f7eeee;direction:rtl;font-size:14px}
+#subm{position:fixed;left:0;right:0;bottom:0;z-index:400;display:none;max-height:82vh;overflow:auto;padding:14px;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(var(--panel1),var(--panel2));border-top:1px solid var(--ln,#2d1219);border-radius:20px 20px 0 0;color:var(--tx);direction:rtl;font-size:14px}
 #subm.on{display:block}
 #subm .sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 #subm button,#subm select,#subm input[type=text]{font:inherit;color:inherit}
@@ -107,9 +108,9 @@ css.textContent = `
 #subm .b.on{background:linear-gradient(135deg,var(--r,#e11d2e),var(--rd,#8a0c19));border-color:transparent}
 #subm .r{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
 #subm .r>*{flex:none}
-#subm input[type=text],#subm select{flex:1;min-width:0;padding:10px;border-radius:10px;border:1px solid var(--ln,#2d1219);background:#12070b;outline:none}
-#subm .l{color:#a38a8e;font-size:12px;width:100%}
-#subm .st{color:#a38a8e;font-size:12px;margin-top:6px;line-height:1.7}
+#subm input[type=text],#subm select{flex:1;min-width:0;padding:10px;border-radius:10px;border:1px solid var(--ln,#2d1219);background:var(--in);outline:none}
+#subm .l{color:var(--mut);font-size:12px;width:100%}
+#subm .st{color:var(--mut);font-size:12px;margin-top:6px;line-height:1.7}
 #subm .opt{width:100%;text-align:right}`;
 document.head.appendChild(css);
 
@@ -148,10 +149,18 @@ function tick() {
 }
 const startTimer = () => { if (!timer) timer = setInterval(tick, 150); };
 
+/* STADIUM-311: جسر قراءة الإعدادات الحقيقية (stadium.settings) بصيغة subSize/subBg القديمة */
+function __stSet() {
+  try {
+    const n = JSON.parse(localStorage.getItem("stadium.settings") || "null");
+    if (n && n.sub) return JSON.stringify({ subSize: Math.round((Number(n.sub.size) || 20) / 20 * 100), subBg: n.sub.bg !== "none" });
+  } catch (e) {}
+  return localStorage.getItem("stadium_settings_v2");
+}
 /* STADIUM-288: independent sync from localStorage.stadium_settings_v2 */
 (function syncSubtitleVars() {
   try {
-    const raw = localStorage.getItem('stadium_settings_v2');
+    const raw = __stSet();
     if (!raw) return;
     const settings = JSON.parse(raw);
     const subSize = Number(settings.subSize) || 100;
@@ -164,7 +173,7 @@ const startTimer = () => { if (!timer) timer = setInterval(tick, 150); };
 })();
 window.addEventListener('stadium:settings-changed', () => {
   try {
-    const raw = localStorage.getItem('stadium_settings_v2');
+    const raw = __stSet();
     if (!raw) return;
     const settings = JSON.parse(raw);
     const subSize = Number(settings.subSize) || 100;
@@ -177,7 +186,7 @@ window.addEventListener('stadium:settings-changed', () => {
 });
 setInterval(() => {
   try {
-    const raw = localStorage.getItem('stadium_settings_v2');
+    const raw = __stSet();
     if (!raw) return;
     const settings = JSON.parse(raw);
     const subSize = Number(settings.subSize) || 100;

@@ -12,8 +12,8 @@ android {
         applicationId = "com.stadium.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.0.2"
+        versionCode = 5
+        versionName = "1.0.3"
         // لبناء معمارية واحدة أصغر حجمًا: ./gradlew assembleRelease -PabiOnly=arm64-v8a
         ndk { abiFilters += (providers.gradleProperty("abiOnly").orNull?.split(",")?.map { it.trim() } ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")) }
     }
